@@ -1,0 +1,3 @@
+-- Renamed product text already stored in the live database (the reminder email's link text and
+-- the quiz evidence titles) to Placify. 0016 and the seed now write that text directly, so on a
+-- new database there is nothing left to do. Kept so the migration history stays in step.
