@@ -11,7 +11,7 @@ import { supabaseBrowser } from "./supabase-browser";
 
 // Seeded demo accounts (docs/demo-logins.md). Clicking one fills the email.
 const DEMO = [
-  { label: "Student", email: "rahul@sie.demo" },
+  { label: "Student", email: "student2@sie.demo" },
   { label: "T&P officer", email: "officer@sie.demo" },
   { label: "Recruiter", email: "recruiter@nimbus.demo" },
   { label: "University admin", email: "univ@mtu.demo" },
