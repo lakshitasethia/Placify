@@ -2,20 +2,24 @@
 // Supabase password sign-in in the browser (same as the /dev harness), then GET /api/me to route by role.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/components/api-client";
 import type { Me } from "@/components/student/types";
 import { PREVIEW } from "@/components/preview/flag";
 import s from "./auth.module.css";
 import { supabaseBrowser } from "./supabase-browser";
 
-// Seeded demo accounts (docs/demo-logins.md). Clicking one fills the email.
+// Demo accounts. A button fills the email and a stand-in password (shown as dots); Log in with those untouched signs in
+// through POST /api/auth/demo-login, which holds the real list (src/app/api/auth/demo-login/route.ts). The emails here
+// are for display only.
 const DEMO = [
-  { label: "Student", email: "student2@sie.demo" },
-  { label: "T&P officer", email: "officer@sie.demo" },
-  { label: "Recruiter", email: "recruiter@nimbus.demo" },
-  { label: "University admin", email: "univ@mtu.demo" },
-];
+  { label: "Student", account: "student", email: "akarshaksingh@gmail.com" },
+  { label: "T&P officer", account: "officer", email: "officer@sie.demo" },
+  { label: "Recruiter", account: "recruiter", email: "recruiter@nimbus.demo" },
+  { label: "University admin", account: "university", email: "univ@mtu.demo" },
+] as const;
+type Demo = (typeof DEMO)[number];
+const DEMO_FILL = "placify-demo-account"; // not a password: only marks the field as demo-filled
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -25,7 +29,10 @@ export default function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const submitRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
+  // Demo-filled and untouched: Log in uses the demo sign-in instead of the password.
+  const demo = password === DEMO_FILL ? DEMO.find((d) => d.email === email.trim()) : undefined;
   const confirmed = useSearchParams().has("confirmed");
 
   // The confirmation link lands here with one-time tokens in the URL fragment: drop them from the address bar.
@@ -38,6 +45,7 @@ export default function LoginForm() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setNotice(null);
+    if (demo) return demoLogin(demo);
     if (!EMAIL.test(email.trim()) || !password) {
       setError("Enter a valid email and your password.");
       return;
@@ -61,16 +69,53 @@ export default function LoginForm() {
         );
         return;
       }
-      const me = await api<Me>("/api/me");
-      const home = me.role === "student" ? "/student" : ["officer", "college_admin", "dept_coord"].includes(me.role) ? "/officer" : null;
-      if (home) {
-        // Only same-origin paths inside the user's own workspace, like /auth/callback's safeNext.
-        const next = new URLSearchParams(window.location.search).get("next");
-        router.replace(next && /^\/(?![/\\])/.test(next) && next.startsWith(home) ? next : home);
+      await goHome(email);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** After a sign-in: open the user's workspace, or explain that this role has none yet. */
+  async function goHome(who: string) {
+    const me = await api<Me>("/api/me");
+    const home = me.role === "student" ? "/student" : ["officer", "college_admin", "dept_coord"].includes(me.role) ? "/officer" : null;
+    if (home) {
+      // Only same-origin paths inside the user's own workspace, like /auth/callback's safeNext.
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.replace(next && /^\/(?![/\\])/.test(next) && next.startsWith(home) ? next : home);
+      return;
+    }
+    await supabaseBrowser().auth.signOut();
+    setNotice(`${me.profile.full_name ?? who} is a ${me.role.replace("_", " ")} account. Only the student and placement office workspaces are built so far.`);
+  }
+
+  /** Fill the form with a demo account and move focus to Log in. */
+  function fillDemo(d: Demo) {
+    setEmail(d.email);
+    setPassword(DEMO_FILL);
+    setError(null);
+    setNotice(null);
+    submitRef.current?.focus();
+  }
+
+  async function demoLogin({ account, label }: Demo) {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    if (PREVIEW) {
+      router.replace("/student");
+      return;
+    }
+    try {
+      const { token_hash } = await api<{ token_hash: string }>("/api/auth/demo-login", { method: "POST", body: { account } });
+      const { error: otpError } = await supabaseBrowser().auth.verifyOtp({ type: "magiclink", token_hash });
+      if (otpError) {
+        setError(`Couldn't open the ${label} demo account: ${otpError.message}`);
         return;
       }
-      await supabase.auth.signOut();
-      setNotice(`${me.profile.full_name ?? email} is a ${me.role.replace("_", " ")} account. Only the student and placement office workspaces are built so far.`);
+      await goHome(label);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -115,7 +160,10 @@ export default function LoginForm() {
             autoComplete="email"
             required
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (password === DEMO_FILL) setPassword(""); // a different email: drop the demo stand-in
+            }}
           />
         </div>
         <div className={s.field}>
@@ -129,10 +177,14 @@ export default function LoginForm() {
             autoComplete="current-password"
             required
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value;
+              // Editing the demo stand-in starts a real password: keep only what was typed.
+              setPassword(password === DEMO_FILL ? (DEMO_FILL.startsWith(v) ? "" : v.replace(DEMO_FILL, "")) : v);
+            }}
           />
         </div>
-        <button className={s.submit} type="submit" disabled={busy}>
+        <button ref={submitRef} className={s.submit} type="submit" disabled={busy}>
           {busy ? "Logging in…" : "Log in"}
         </button>
       </form>
@@ -143,10 +195,10 @@ export default function LoginForm() {
 
       <section className={s.demo} aria-labelledby="demo-title">
         <h2 id="demo-title">Demo accounts</h2>
-        <p>Pick a role to fill in its email, then enter the demo password from the submission notes.</p>
+        <p>Pick a role to fill in its email and password, then click Log in.</p>
         <div className={s.demoList}>
           {DEMO.map((d) => (
-            <button key={d.email} type="button" className={s.demoBtn} onClick={() => setEmail(d.email)}>
+            <button key={d.account} type="button" className={s.demoBtn} disabled={busy} aria-pressed={demo?.account === d.account} onClick={() => fillDemo(d)}>
               {d.label}
             </button>
           ))}
