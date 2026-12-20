@@ -1,11 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { PlacifyMark, Logo } from "@/components/brand";
-import { BadgeCheck, Building, CalendarCheck, Code, Lock, Play, Scale, Target, UserCheck } from "@/components/icons";
+import { BadgeCheck, Building, Play, Scale, UserCheck } from "@/components/icons";
 import LandingMotion from "@/components/landing-motion";
 import VoicesShowcase from "@/components/landing-voices";
 import { PHOTOS, sized } from "@/components/photos";
 import s from "./landing.module.css";
+import t from "./landing-tour.module.css";
 
 const NAV = [
   { href: "#platform", label: "Platform" },
@@ -21,12 +22,36 @@ const PILLARS = [
   { icon: Building, title: "One college, one vault", text: "Each college's data stays separate, enforced in the database." },
 ];
 
+// The four parts of the platform, each shown with a card from the student app. The cards are 2x captures of the
+// preview build (NEXT_PUBLIC_PREVIEW=1), so every name and number in them is sample data; only the page backdrop
+// behind each card was left out of the capture.
 const PROGRAMS = [
-  { icon: Code, title: "Skill profile", text: "Fills itself from GitHub, LeetCode, Codeforces and certificates. Resumes are generated from it." },
-  { icon: Target, title: "Gaps and learning paths", text: "Compares verified skills with a target role, then suggests tasks that create new proof." },
-  { icon: CalendarCheck, title: "Drives and eligibility", text: "Versioned rules replace spreadsheets. Students see why they qualify, or which rule failed." },
-  { icon: Lock, title: "Trust and privacy", text: "Consent you can withdraw, fairness checks and a tamper-evident audit log." },
+  {
+    title: "Skill profile",
+    text: "Fills itself from GitHub, LeetCode, Codeforces and certificates. Resumes are generated from it.",
+    shot: { src: "/landing/card-skill-profile.png", w: 670, h: 938, alt: "The student's skill profile card: 6 skills verified by evidence, 3 claimed and needing proof, 1 expired, with the recently verified skills and a note that the JavaScript proof expires on 13 Jan 2027" },
+    caption: "Skill profile: what is verified, what still needs proof",
+  },
+  {
+    title: "Gaps and learning paths",
+    text: "Compares verified skills with a target role, then suggests tasks that create new proof.",
+    shot: { src: "/landing/card-skill-gap.png", w: 1656, h: 1286, alt: "The gap for a Backend Developer role: a 35% match, with skills split into Proven, Unproven and Missing, each missing skill with a quiz" },
+    caption: "Target companies: the gap for a Backend Developer role",
+  },
+  {
+    title: "Drives and eligibility",
+    text: "Versioned rules replace spreadsheets. Students see why they qualify, or which rule failed.",
+    shot: { src: "/landing/card-drive-eligibility.png", w: 1656, h: 1088, alt: "Two drive cards: eligible for Frappe under rule v1, not eligible for ZS Associates because CGPA 7.4 is under 7.5 in rule v2, with a button to appeal" },
+    caption: "Drives: the failed rule, named, with a way to appeal",
+  },
+  {
+    title: "Trust and privacy",
+    text: "Consent you can withdraw, fairness checks and a tamper-evident audit log.",
+    shot: { src: "/landing/card-consent.png", w: 1216, h: 850, alt: "Companies that may see your profile: Jio Star, Frappe, ZS Associates and Nomura, each switched off until the student decides" },
+    caption: "Privacy and consent: every company stays off until the student says yes",
+  },
 ];
+const SHOT_SIZES = "(min-width: 1240px) 640px, (min-width: 900px) 52vw, 90vw";
 
 const STATS = [
   { count: "56.35", suffix: "%", label: "Graduate employability, India Skills Report 2026" },
@@ -154,21 +179,52 @@ export default function Home() {
                 the batch is missing while there is still time to train.
               </p>
               <Link href="/signup" className={`${s.btn} ${s.btnNavy}`}>
-                Get started
+                Build your skill profile
               </Link>
             </div>
           </div>
-          <ul className={s.programs} data-stagger>
-            {PROGRAMS.map(({ icon: Icon, title, text }) => (
-              <li key={title}>
-                <Icon size={26} className={s.goldIcon} />
-                <div>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+
+          {/* A tour of the four parts. Without script (or with reduced motion, or on narrow screens) each part is a
+              row with its own screenshot. LandingMotion marks the tour data-live on wide screens: the row pictures
+              give way to one stage, pinned beside the parts and switching screens as each part reaches the middle. */}
+          <div className={t.tour} data-tour>
+            <ul className={t.steps}>
+              {PROGRAMS.map(({ title, text, shot, caption }) => (
+                <li key={title} className={t.step} data-tour-step>
+                  <div className={t.stepText}>
+                    <span className={t.track} aria-hidden="true">
+                      <span className={t.fill} data-tour-fill />
+                    </span>
+                    <h3>{title}</h3>
+                    <p>{text}</p>
+                  </div>
+                  <figure className={t.stepShot}>
+                    <div className={t.panel}>
+                      <Image src={shot.src} width={shot.w} height={shot.h} alt={shot.alt} sizes={SHOT_SIZES} className={t.shot} />
+                    </div>
+                    <figcaption>{caption}</figcaption>
+                  </figure>
+                </li>
+              ))}
+            </ul>
+            <div className={t.stage} data-tour-stage>
+              <div className={t.panel}>
+                {PROGRAMS.map(({ title, shot }) => (
+                  <div key={title} className={t.stageShot} data-tour-shot>
+                    <Image src={shot.src} width={shot.w} height={shot.h} alt={shot.alt} sizes={SHOT_SIZES} className={t.shot} />
+                  </div>
+                ))}
+              </div>
+              <div className={t.stageCaptions}>
+                {PROGRAMS.map(({ title, caption }) => (
+                  <p key={title} data-tour-caption>
+                    {caption}
+                  </p>
+                ))}
+              </div>
+            </div>
+          </div>
+          <p className={t.note}>Screens from the student app, filled with sample data.</p>
         </section>
 
         {/* Each figure carries a small picture of what it counts. The first is the problem; the rest are the answer. */}

@@ -1,0 +1,186 @@
+/* Hallmark · shape: kept · genre: modern-minimal · theme: brand (navy, gold, Bricolage Grotesque, Hanken Grotesk) · redesign: full · scope: the #platform section · hero: kept · nav: kept · footer: kept · imagery: screenshots 4 (preview build, sample data) · signature: the student app's own cards on a navy panel, pinned beside the four parts and switching as each reaches the middle
+ * axes: kept · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: P, the head and its line stay as the page had them; the argument moved from four icon cards to the product's real screens */
+/* Hallmark · reworded "Get started" to "Build your skill profile" · 19 names the stock action */
+/* Hallmark · dismissed render · the fallback face is the Canela wordmark, whose web file was never added to public/fonts; Bricolage and Hanken load in this section */
+/* Hallmark · waive 26b · the section's one control is the shared .btn sign-up link, no form control, no aria-disabled · the tour itself has no controls, and the sign-up link keeps the page's own button states */
+
+/* ---------- the tour: the four parts of the platform, each beside its card in the student app ---------- */
+.tour {
+  margin-top: clamp(56px, 6vw, 96px);
+}
+
+.steps {
+  list-style: none;
+  display: grid;
+  gap: clamp(72px, 8vw, 120px);
+}
+
+/* Static layout (no script, reduced motion, narrow screens): each part is a row, words on four columns,
+   its card on eight. */
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 28px clamp(40px, 5vw, 72px);
+  align-items: center;
+}
+
+.stepText {
+  position: relative;
+  max-width: 26rem;
+  padding-left: 28px;
+}
+
+/* A hairline beside each part. On the live tour it fills with gold as the part scrolls through the middle. */
+.track {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+.fill {
+  position: absolute;
+  inset: 0;
+  background: var(--gold);
+  transform: scaleY(0);
+  transform-origin: top;
+}
+
+.stepText h3 {
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(23px, 2vw, 28px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.stepText p {
+  margin-top: 12px;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ---------- the panel: the app's own card, captured alone, set on the navy of the hero and the app's sidebar ---------- */
+.panel {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 5 / 4;
+  border-radius: var(--radius);
+  background: var(--navy);
+  color: var(--white);
+}
+.shot {
+  position: absolute;
+  top: 8%;
+  left: 8%;
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+  filter: drop-shadow(0 24px 28px color-mix(in srgb, var(--ink) 60%, transparent));
+}
+
+.stepShot figcaption,
+.stageCaptions p,
+.note {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.stepShot figcaption {
+  margin-top: 16px;
+}
+.note {
+  margin-top: clamp(40px, 4vw, 64px);
+}
+
+.stage {
+  display: none;
+}
+
+/* ---------- live tour: set by LandingMotion on wide screens with motion allowed ---------- */
+/* The parts on four columns, one stage on eight. ScrollTrigger pins the stage (position: sticky cannot work
+   inside ScrollSmoother's transformed content). The stage never grows taller than the window below the header
+   allows, so it is whole at any height. */
+.tour[data-live] {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  column-gap: clamp(40px, 5vw, 72px);
+}
+.tour[data-live] .steps {
+  gap: 0;
+}
+.tour[data-live] .step {
+  display: flex;
+  align-items: center;
+  /* A part is always taller than the stage plus the header, so the stage stays whole beside every part. */
+  min-height: max(480px, calc(100svh - 160px));
+  padding-top: var(--header-h); /* the stage centres in the window below the header; so do the words */
+}
+.tour[data-live] .stepShot {
+  display: none;
+}
+.tour[data-live] .stepText h3 {
+  color: var(--muted);
+  transition: color 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tour[data-live] .step[data-active] h3 {
+  color: var(--navy);
+}
+
+.tour[data-live] .stage {
+  display: block;
+  align-self: start;
+  justify-self: end;
+  width: min(100%, calc((100svh - var(--header-h) - 200px) * 1.25));
+}
+.stageShot {
+  position: absolute;
+  inset: 0;
+}
+.stageCaptions {
+  display: grid;
+  margin-top: 16px;
+}
+.stageCaptions p {
+  grid-area: 1 / 1;
+}
+.tour[data-live] .stageShot:not(:first-child),
+.tour[data-live] .stageCaptions p:not(:first-child) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* ---------- narrow screens: the rows stack, words above their card ---------- */
+@media (max-width: 900px) {
+  .step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stepText {
+    max-width: 34rem;
+  }
+}
+@media (max-width: 640px) {
+  .panel {
+    aspect-ratio: 1;
+  }
+  .shot {
+    top: 6%;
+    left: 6%;
+    width: 88%;
+    height: 88%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour[data-live] .stepText h3 {
+    transition: none;
+  }
+}

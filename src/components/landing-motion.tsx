@@ -20,13 +20,17 @@ export default function LandingMotion({ header, children, className }: Props) {
       const prevBehavior = html.style.scrollBehavior;
       html.style.scrollBehavior = "auto"; // ScrollSmoother does the easing; native smooth scroll would fight it.
 
-      // Header gains a soft shadow once the page has moved.
+      // Header gains a soft shadow once the page has moved. Created inside each branch below, after any smoother:
+      // ScrollSmoother re-initialises every ScrollTrigger that already exists, and a trigger made out here would
+      // fire its callback (the page loads scrolled when the URL has a #hash) inside the smoother's context, which
+      // nests the outer context inside its own child and overflows the stack on the next revert.
       const headerEl = root.current?.querySelector<HTMLElement>("[data-header]");
-      ScrollTrigger.create({
-        start: 8,
-        end: "max",
-        onToggle: (self) => headerEl?.setAttribute("data-scrolled", String(self.isActive)),
-      });
+      const headerShadow = () =>
+        ScrollTrigger.create({
+          start: 8,
+          end: "max",
+          onToggle: (self) => headerEl?.setAttribute("data-scrolled", String(self.isActive)),
+        });
 
       const mm = gsap.matchMedia();
 
@@ -38,6 +42,7 @@ export default function LandingMotion({ header, children, className }: Props) {
           smoothTouch: 0.1,
           effects: true,
         });
+        headerShadow();
 
         // In-page links go through the smoother, landing just below the fixed header.
         const rootEl = root.current;
@@ -73,18 +78,6 @@ export default function LandingMotion({ header, children, className }: Props) {
             stagger: 0.09,
             ease: "power3.out",
             scrollTrigger: { trigger: el, start: "top 82%", once: true },
-          });
-        });
-
-        // Card groups come in one after another.
-        gsap.utils.toArray<HTMLElement>("[data-stagger]").forEach((el) => {
-          gsap.from(el.children, {
-            y: 40,
-            autoAlpha: 0,
-            duration: 0.85,
-            stagger: 0.1,
-            ease: "power3.out",
-            scrollTrigger: { trigger: el, start: "top 84%", once: true },
           });
         });
 
@@ -142,11 +135,109 @@ export default function LandingMotion({ header, children, className }: Props) {
         };
       });
 
+      // Platform tour, wide screens only (added after the smoother, so its pin uses the smoother's transforms).
+      // The stage of screens is pinned beside the four parts. A part takes over when it reaches the middle of the
+      // viewport: its title darkens, its hairline fills as it scrolls through, and the stage cross-fades to its
+      // screen. Narrow screens, reduced motion and no script keep the static rows, each with its own screen.
+      mm.add("(prefers-reduced-motion: no-preference) and (min-width: 1000px)", () => {
+        const tour = root.current?.querySelector<HTMLElement>("[data-tour]");
+        const stage = tour?.querySelector<HTMLElement>("[data-tour-stage]");
+        if (!tour || !stage) return;
+        const steps = gsap.utils.toArray<HTMLElement>("[data-tour-step]", tour);
+        const shots = gsap.utils.toArray<HTMLElement>("[data-tour-shot]", tour);
+        const captions = gsap.utils.toArray<HTMLElement>("[data-tour-caption]", tour);
+        if (!steps.length || steps.length !== shots.length) return;
+
+        tour.setAttribute("data-live", "");
+        steps[0].setAttribute("data-active", "");
+        let current = 0;
+
+        const show = (next: number) => {
+          if (next === current) return;
+          const dir = next > current ? 1 : -1;
+          gsap.to(shots[current], { autoAlpha: 0, duration: 0.3, ease: "power2.in", overwrite: true });
+          gsap.to(captions[current], { autoAlpha: 0, y: -8 * dir, duration: 0.25, ease: "power2.in", overwrite: true });
+          gsap.fromTo(
+            shots[next],
+            { autoAlpha: 0, scale: 1.025 },
+            { autoAlpha: 1, scale: 1, duration: 0.7, delay: 0.05, ease: "power3.out", overwrite: true },
+          );
+          gsap.fromTo(
+            captions[next],
+            { autoAlpha: 0, y: 10 * dir },
+            { autoAlpha: 1, y: 0, duration: 0.5, delay: 0.15, ease: "power3.out", overwrite: true },
+          );
+          steps[current].removeAttribute("data-active");
+          steps[next].setAttribute("data-active", "");
+          current = next;
+        };
+
+        // Everything lines up on one line: the middle of the window below the fixed header. Each part's words are
+        // centred there by the part's top padding (one header height); the stage is pinned centred on it.
+        const headerH = root.current?.querySelector<HTMLElement>("[data-header]")?.offsetHeight ?? 76;
+        const mid = () => headerH + (window.innerHeight - headerH) / 2;
+        const pad = (el: HTMLElement) => parseFloat(getComputedStyle(el).paddingTop) || 0;
+        const last = steps[steps.length - 1];
+        // Before and after the pin the stage sits beside the first and the last part's words.
+        const lead = () => Math.max(0, (steps[0].offsetHeight + pad(steps[0]) - stage.offsetHeight) / 2);
+        const tail = () => Math.max(0, (last.offsetHeight - pad(last) - stage.offsetHeight) / 2);
+        const centre = () => {
+          stage.style.marginTop = `${lead()}px`;
+        };
+        centre();
+        ScrollTrigger.addEventListener("refreshInit", centre);
+
+        const top = () => Math.max(headerH + 16, mid() - stage.offsetHeight / 2);
+        ScrollTrigger.create({
+          trigger: stage,
+          start: () => `top top+=${top()}`,
+          endTrigger: tour,
+          end: () => `bottom-=${tail()} top+=${top() + stage.offsetHeight}`,
+          pin: stage,
+          pinSpacing: false,
+          invalidateOnRefresh: true,
+        });
+
+        steps.forEach((step, i) => {
+          const range = { trigger: step, start: () => `top top+=${mid()}`, end: () => `bottom top+=${mid()}` };
+          ScrollTrigger.create({
+            ...range,
+            onToggle: (self) => {
+              if (self.isActive) show(i);
+            },
+          });
+          const fill = step.querySelector("[data-tour-fill]");
+          if (fill) {
+            gsap.fromTo(fill, { scaleY: 0 }, { scaleY: 1, ease: "none", scrollTrigger: { ...range, scrub: true } });
+          }
+        });
+
+        return () => {
+          ScrollTrigger.removeEventListener("refreshInit", centre);
+          stage.style.marginTop = "";
+          tour.removeAttribute("data-live");
+          steps.forEach((s) => s.removeAttribute("data-active"));
+        };
+      });
+
       mm.add("(prefers-reduced-motion: reduce)", () => {
         gsap.set("[data-hero]", { autoAlpha: 1 });
+        headerShadow();
+      });
+
+      // Once the layout has settled (the tour switches layout above), re-measure every trigger, then honour a
+      // #hash in the URL: the smoother resets the browser's own jump to it, so scroll there through the smoother.
+      // This runs in a frame of its own, outside every GSAP context.
+      const settle = requestAnimationFrame(() => {
+        ScrollTrigger.refresh();
+        const id = decodeURIComponent(window.location.hash.slice(1));
+        const target = id ? document.getElementById(id) : null;
+        const smoother = ScrollSmoother.get();
+        if (target && smoother) smoother.scrollTo(target, false, "top 96px");
       });
 
       return () => {
+        cancelAnimationFrame(settle);
         html.style.scrollBehavior = prevBehavior;
       };
     },
