@@ -44,6 +44,31 @@ export const SOURCE_LABEL: Record<string, string> = {
   manual: "Uploads",
 };
 
+/**
+ * Where a source card's title goes: the student's own profile when we know the handle, else the site itself.
+ * LinkedIn's handle is an email or name, not a profile address, so /in/me/ is used: LinkedIn sends it to whoever is signed in.
+ * Coursera has no handle; its accomplishments page is also the signed-in user's. Null for resume and uploads.
+ */
+export function sourceUrl(type: string, handle?: string | null): string | null {
+  const h = handle?.trim() ? encodeURIComponent(handle.trim()) : null;
+  switch (type) {
+    case "github":
+      return h ? `https://github.com/${h}` : "https://github.com";
+    case "leetcode":
+      return h ? `https://leetcode.com/u/${h}/` : "https://leetcode.com";
+    case "codeforces":
+      return h ? `https://codeforces.com/profile/${h}` : "https://codeforces.com";
+    case "credly":
+      return h ? `https://www.credly.com/users/${h}` : "https://www.credly.com";
+    case "coursera":
+      return "https://www.coursera.org/accomplishments";
+    case "linkedin":
+      return "https://www.linkedin.com/in/me/";
+    default:
+      return null;
+  }
+}
+
 export const EVIDENCE_LABEL: Record<string, string> = {
   repo: "GitHub repository",
   leetcode: "LeetCode",

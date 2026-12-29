@@ -4,7 +4,7 @@ import { api, errorText, useApi } from "@/components/api-client";
 import { supabaseBrowser } from "@/components/auth/supabase-browser";
 import { PREVIEW } from "@/components/preview/flag";
 import { External, Refresh, Upload } from "@/components/icons";
-import { EVIDENCE_LABEL, skillName, SOURCE_LABEL } from "@/components/student/labels";
+import { EVIDENCE_LABEL, skillName, SOURCE_LABEL, sourceUrl } from "@/components/student/labels";
 import { useMe } from "@/components/student/shell";
 import SkillPicker from "@/components/student/skill-picker";
 import type { Evidence, Source, SyncSummary } from "@/components/student/types";
@@ -265,12 +265,21 @@ function SourceControls({ src, onChange, setMsg }: { src: Source; onChange: () =
   );
 }
 
-function Card({ title, src, children, footer }: { title: string; src?: Source; children?: React.ReactNode; footer?: React.ReactNode }) {
+function Card({ type, title, src, children, footer }: { type: string; title: string; src?: Source; children?: React.ReactNode; footer?: React.ReactNode }) {
   const st = status(src);
+  const url = sourceUrl(type, src?.handle);
   return (
     <section className={s.card} aria-label={title}>
       <div className={s.cardHead}>
-        <h3 className={s.cardTitle}>{title}</h3>
+        <h3 className={s.cardTitle}>
+          {url ? (
+            <a href={url} target="_blank" rel="noreferrer" title={`Open ${SOURCE_LABEL[type] ?? title} in a new tab`}>
+              {title} <External size={15} />
+            </a>
+          ) : (
+            title
+          )}
+        </h3>
         <span className={`${s.dot} ${s[`dot_${st.tone}`]}`} aria-hidden="true" />
       </div>
       <p className={s.cardStatus}>
@@ -311,7 +320,7 @@ function GithubCard({ source, onChange }: { source?: Source; onChange: () => voi
   }
 
   return (
-    <Card title="GitHub" src={source} footer={source && linked ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
+    <Card type="github" title="GitHub" src={source} footer={source && linked ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
       <p className={s.cardText}>Your own public repositories: languages, dependencies and commit history. Linking your GitHub login proves the account is yours.</p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
       {!linked && (
@@ -388,7 +397,7 @@ function BioCodeCard({ type, source, onChange }: { type: "leetcode" | "codeforce
   }
 
   return (
-    <Card title={label} src={source} footer={source && verified ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
+    <Card type={type} title={label} src={source} footer={source && verified ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
       <p className={s.cardText}>
         {type === "leetcode" ? "Problems solved by difficulty and topic." : "Contest rating and solved problems."} You prove the handle is yours by adding a
         short code to your profile.
@@ -458,7 +467,7 @@ function CertCard({ type, source, onChange }: { type: "credly" | "coursera"; sou
   }
 
   return (
-    <Card title={label} src={source} footer={source ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
+    <Card type={type} title={label} src={source} footer={source ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
       <p className={s.cardText}>
         {type === "credly" ? "Badge share links" : "Certificate links"}. A certificate counts as yours when the name on it matches your name on file.
       </p>
@@ -550,7 +559,7 @@ function ImportCard({ type, source, onChange }: { type: "resume" | "linkedin"; s
   }
 
   return (
-    <Card title={`${label} import`} src={source} footer={source ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
+    <Card type={type} title={`${label} import`} src={source} footer={source ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
       <p className={s.cardText}>
         {type === "resume" ? "A PDF resume." : "Your LinkedIn data export (ZIP) or the profile saved as PDF."} Skills it lists are added as Claimed, so you
         know what to prove.
@@ -617,7 +626,7 @@ function UploadCard({ source, onChange }: { source?: Source; onChange: () => voi
   }
 
   return (
-    <Card title="Proof for a mentor" src={source} footer={source ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
+    <Card type="manual" title="Proof for a mentor" src={source} footer={source ? <SourceControls src={source} onChange={onChange} setMsg={setMsg} /> : null}>
       <p className={s.cardText}>Lab work, a competition certificate or a project report (PDF, PNG, JPG or ZIP). It counts once a mentor signs it off.</p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
       <form className={s.inline} onSubmit={submit}>
