@@ -1,6 +1,7 @@
 // Read models for officer screens: drive list with funnel counts, drive detail, companies with history. All via ctx.db (RLS:
 // own college; dept_coord sees only own-department students, so their counts are department counts).
 import { AppError, type AuthContext } from "@/lib/api";
+import { activeRecruiters } from "@/lib/applications";
 import { loadDrive } from "@/lib/drives";
 import { reasonTexts } from "@/lib/eligibility";
 import { match, requirementFromJd } from "@/lib/engines/matching";
@@ -39,6 +40,26 @@ export async function listDrives(ctx: AuthContext) {
   return drives.data.map((d) => ({ ...d, counts: counts.get(d.id) ?? { eligible: 0, applied: 0, shortlisted: 0, offers: 0 } }));
 }
 
+/** The next `n` dated drives that aren't closed, with how many eligible students have applied. */
+export async function nextDrives(ctx: AuthContext, n: number) {
+  const { data, error } = await ctx.db.from("drives").select("id, title, status, drive_date, companies(name), jds(role, ctc_lpa)")
+    .gte("drive_date", new Date().toISOString()).neq("status", "completed").order("drive_date").limit(n);
+  if (error) throw new AppError(500, "Could not load drives", error.message);
+  const ids = data.map((d) => d.id as string);
+  if (!ids.length) return [];
+  const [decisions, apps] = await Promise.all([
+    fetchAll<Dec>((a, b) => ctx.db.from("eligibility_decisions").select("drive_id, student_id, eligible, failed_clauses, rule_version, created_at").in("drive_id", ids).order("id").range(a, b)),
+    fetchAll<{ drive_id: string }>((a, b) => ctx.db.from("applications").select("drive_id").in("drive_id", ids).neq("stage", "withdrawn").order("id").range(a, b)),
+  ]);
+  const latest = latestDecisions(decisions);
+  return data.map((d) => {
+    const jd = d.jds as unknown as { role: string | null; ctc_lpa: number | null } | null;
+    return { id: d.id as string, title: d.title as string | null, status: d.status as string | null, drive_date: d.drive_date as string,
+      company: (d.companies as unknown as { name: string } | null)?.name ?? null, role: jd?.role ?? null, ctc_lpa: jd?.ctc_lpa ?? null,
+      eligible: latest.filter((x) => x.drive_id === d.id && x.eligible).length, applied: apps.filter((x) => x.drive_id === d.id).length };
+  });
+}
+
 export async function driveDetail(ctx: AuthContext, id: string) {
   await loadDrive(ctx, id); // 404 outside my college
   const { data: drive, error } = await ctx.db.from("drives")
@@ -74,9 +95,11 @@ export async function driveDetail(ctx: AuthContext, id: string) {
       offer: offerOf.get(a.id) ?? null,
     };
   }).sort((x, y) => (y.match?.score ?? 0) - (x.match?.score ?? 0));
+  const recruiters = await activeRecruiters(id);
   const jd = drive.jds ? Object.fromEntries(Object.entries(drive.jds).filter(([k]) => k !== "extracted")) : null;
   return {
     ...drive, jds: jd,
+    /** Recruiters deciding this drive; empty = the office records the company's results. */ recruiters,
     rule_versions: (rules.data ?? []).map((r) => ({ ...r, active: r.id === drive.active_rule_id })),
     counts: { eligible: [...latest.values()].filter((d) => d.eligible).length, applied: apps.filter((a) => a.stage !== "withdrawn").length,
       shortlisted: apps.filter((a) => a.stage !== "withdrawn" && reached(a)).length, offers: offerRows.length },

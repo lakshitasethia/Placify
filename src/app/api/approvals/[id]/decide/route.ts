@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { AppError, getCollegeContext, ok, parseBody, withHandler } from "@/lib/api";
 import { decideAction } from "@/lib/approvals";
+import { fromRecruiter } from "@/lib/engines/decisions";
 import { approvalExecutors } from "@/lib/executors";
+import { mailSentBack } from "@/lib/recruiter-decisions";
 
 const Body = z.object({
   decision: z.enum(["approved", "rejected", "overridden"]),
@@ -20,5 +22,6 @@ export const POST = withHandler(async (req: Request, { params }: RouteContext<"/
 
   const executor = decision === "rejected" ? null : approvalExecutors[approval.type];
   const result = executor ? await executor(approval, ctx) : undefined;
+  if (decision === "rejected" && fromRecruiter(approval.proposed_by)) await mailSentBack(approval);
   return ok({ approval, executed: !!executor, result });
 });

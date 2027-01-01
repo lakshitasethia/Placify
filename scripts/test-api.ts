@@ -480,14 +480,13 @@ async function main() {
       .not("student_id", "in", `(${rahulId},${testerId})`).limit(2)).data ?? []).map((d) => d.student_id as string);
     await admin.from("applications").insert(others.map((id) => ({ college_id: sieId, student_id: id, drive_id: nimbusDrive.id, stage: "applied" })));
     const nimbusRecruiter = (await admin.from("profiles").select("id").eq("email", "recruiter@nimbus.demo").single()).data!.id;
-    await admin.from("recruiter_access").insert({ college_id: sieId, recruiter_id: nimbusRecruiter, drive_id: nimbusDrive.id, approved_by: null, approved_at: new Date().toISOString() });
     const p9Start = new Date().toISOString();
     const testerRow = (await admin.from("students").select("outcome, ctc_lpa").eq("id", testerId).single()).data!;
     const testDrives: string[] = [];
     cleanup.push(async () => {
       // "[TEST]" drives (and their applications, offers, rules, decisions, access) are dropped by the teardown.
       await admin.from("students").update(testerRow).eq("id", testerId);
-      await admin.from("approvals").delete().in("type", ["shortlist", "fairness_review"]).gte("created_at", p9Start);
+      await admin.from("approvals").delete().in("type", ["shortlist", "round_result", "offers", "fairness_review"]).gte("created_at", p9Start);
       await admin.from("notifications").delete().gte("created_at", p9Start).eq("title", "Approval needed: fairness review");
       for (const id of testDrives) {
         await admin.from("drives").update({ active_rule_id: null }).eq("id", id);
@@ -496,7 +495,7 @@ async function main() {
         await admin.from("drives").delete().eq("id", id);
       }
       await admin.from("notifications").delete().gte("created_at", p9Start).in("title", ["Approval needed: shortlist", "You're shortlisted", "You've moved to the interview round",
-        "You have an offer!", "Offer accepted", "New drive open for you"]);
+        "You have an offer!", "Frappe sent a decision", "Offer accepted", "New drive open for you"]);
     });
     const blocked = await api(TESTER, "POST", `/api/students/me/drives/${orbitlyDrive.id}/apply`);
     check("apply blocked when ineligible (403 + reasons)", blocked.status === 403 && JSON.stringify(blocked.body.error).includes("7.4 < 7.5"), blocked.body);
@@ -525,15 +524,40 @@ async function main() {
       && stagesNow.filter((a) => a.stage === "applied").length === proposed.length - 2, { shortlistedNow, applied: stagesNow.filter((a) => a.stage === "applied").length });
     const storedOverride = (await admin.from("approvals").select("payload_override").eq("id", slProposal.body.data?.approval?.id).single()).data;
     check("officer edit stored with the decision", (storedOverride?.payload_override as { students: unknown[] } | null)?.students.length === 2, storedOverride);
-    const staged = await api("officer@sie.demo", "POST", `/api/officer/drives/${nimbusDrive.id}/stage`, { application_ids: [testerApp.id], stage: "interview" });
-    check("officer moves tester to interview", staged.status === 200 && staged.body.data.updated === 1, staged.body);
+    // Without a recruiter the office records results for the company; once one is active, the recruiter decides and the office only releases.
+    const noRec = await api("officer@sie.demo", "POST", `/api/officer/drives/${nimbusDrive.id}/stage`, { application_ids: [testerApp.id], stage: "test" });
+    check("no recruiter login: officer records the round result", noRec.status === 200 && noRec.body.data.updated === 1, noRec.body);
+    await admin.from("recruiter_access").insert({ college_id: sieId, recruiter_id: nimbusRecruiter, drive_id: nimbusDrive.id, approved_by: null, approved_at: new Date().toISOString() });
+    const decideAs = (decision: string, extra: object = {}) => api("recruiter@nimbus.demo", "POST", `/api/recruiter/drives/${nimbusDrive.id}/decisions`, { decision, student_ids: [testerId], ...extra });
+    const release = (id: string, body: object) => api("officer@sie.demo", "POST", `/api/approvals/${id}/decide`, body);
+    const stageOf = async () => (await admin.from("applications").select("stage").eq("id", testerApp.id).single()).data!.stage;
+    await api("recruiter@nimbus.demo", "GET", "/api/me"); // signed in at least once
+    check("recruiter active: officer can't move students, make offers or run the shortlisting agent → 409", (await Promise.all([
+      api("officer@sie.demo", "POST", `/api/officer/drives/${nimbusDrive.id}/stage`, { application_ids: [testerApp.id], stage: "interview" }),
+      api("officer@sie.demo", "POST", `/api/officer/applications/${testerApp.id}/offer`, { ctc_lpa: 9 }),
+      api("officer@sie.demo", "POST", `/api/officer/drives/${nimbusDrive.id}/propose-shortlist`, {})])).every((r) => r.status === 409));
+    const iv = await decideAs("interview");
+    check("recruiter sends an interview list → pending; a second list with the same student → 400", iv.status === 201 && iv.body.data.status === "pending"
+      && (await decideAs("reject")).status === 400 && (await stageOf()) === "test", iv.body);
+    check("officer can't edit the company's list, or send it back without a reason → 400", (await release(iv.body.data?.approval_id, { decision: "overridden", payloadOverride: { students: [] } })).status === 400
+      && (await release(iv.body.data?.approval_id, { decision: "rejected" })).status === 400);
+    const back = await release(iv.body.data?.approval_id, { decision: "rejected", note: "Interview date clashes with exams" });
+    const seen = (await api("recruiter@nimbus.demo", "GET", `/api/recruiter/drives/${nimbusDrive.id}`)).body.data?.sent?.[0];
+    check("sent back: nothing moves, the recruiter sees the reason", back.status === 200 && (await stageOf()) === "test" && seen?.status === "rejected" && seen.reason === "Interview date clashes with exams", seen);
+    const again = await decideAs("interview");
+    const rel = await release(again.body.data?.approval_id, { decision: "approved" });
+    check("released → student moves to interview", rel.status === 200 && rel.body.data.result.moved === 1 && (await stageOf()) === "interview", rel.body);
     const fb = await api("recruiter@nimbus.demo", "POST", `/api/recruiter/applications/${testerApp.id}/feedback`, { round: "Technical interview", rating: 4, comment: "Solid SQL" });
     check("recruiter feedback on own drive → 201", fb.status === 201 && fb.body.data.rating === 4, fb.body);
     const orbApp = (await admin.from("applications").select("id").eq("drive_id", orbitlyReal.id).limit(1).maybeSingle()).data;
     if (orbApp) check("recruiter feedback on another drive → 404", (await api("recruiter@nimbus.demo", "POST", `/api/recruiter/applications/${orbApp.id}/feedback`, { round: "HR", rating: 3 })).status === 404);
     check("student cannot post recruiter feedback → 403", (await api(TESTER, "POST", `/api/recruiter/applications/${testerApp.id}/feedback`, { round: "HR", rating: 3 })).status === 403);
-    const offer = await api("officer@sie.demo", "POST", `/api/officer/applications/${testerApp.id}/offer`, { ctc_lpa: 9.5 });
-    check("offer recorded → stage offer", offer.status === 201, offer.body);
+    check("offer without a package → 400", (await decideAs("offer")).status === 400);
+    const sentOffer = await decideAs("offer", { ctc_lpa: 9.5 });
+    const relOffer = await release(sentOffer.body.data?.approval_id, { decision: "approved" });
+    const offerRow = (await admin.from("offers").select("id, ctc_lpa").eq("application_id", testerApp.id).maybeSingle()).data;
+    const offer = { body: { data: offerRow } };
+    check("recruiter's offer released → offers row, stage offer", relOffer.status === 200 && Number(offerRow?.ctc_lpa) === 9.5 && (await stageOf()) === "offer", relOffer.body);
     const tMail = (await admin.from("outbox").select("template, status, subject, html").eq("to_email", TESTER).gte("created_at", snapshot.startedAt)).data ?? [];
     const tpl = (n: string) => tMail.find((m) => m.template === n);
     check("16C: shortlist, round move and offer also mail the student (outbox; demo domain → skipped, never delivered)",
@@ -541,7 +565,7 @@ async function main() {
       tMail.map((m) => [m.template, m.status, m.subject]));
     check("16C: the mails are audited (mail_queued, no addresses in the payload)", ((await admin.from("audit_log").select("payload").eq("action", "mail_queued")
       .gte("created_at", snapshot.startedAt)).data ?? []).filter((a) => !JSON.stringify(a.payload).includes("@")).length >= 3);
-    check("second offer on same application → 409", (await api("officer@sie.demo", "POST", `/api/officer/applications/${testerApp.id}/offer`, { ctc_lpa: 10 })).status === 409);
+    check("second offer on same application → 400", (await decideAs("offer", { ctc_lpa: 10 })).status === 400);
     const myOffer = (await api(TESTER, "GET", "/api/students/me/drives")).body.data?.find((d: { id: string }) => d.id === nimbusDrive.id)?.application;
     check("/drives shows the application at 'offer' with the offer", myOffer?.stage === "offer" && myOffer.offer?.id === offer.body.data?.id, myOffer);
     check("officer@wit cannot see the offer's student → other student can't respond (404)",
@@ -884,7 +908,7 @@ async function main() {
       (await api(hodMail, "POST", `/api/officer/students/${cseStudent}/edit-access`, { allow: true })).status === 404
       && (await api(hodMail, "POST", `/api/officer/students/${cseStudent}/mentor`, { mentor_id: null })).status === 404
       && (await api(hodMail, "PATCH", `/api/officer/students/${cseStudent}/academics-verify`, { verified: true })).status === 404
-      && (await api(hodMail, "GET", "/api/approvals")).status === 403 && (await api(hodMail, "GET", "/api/officer/staff")).status === 403);
+      && (await api(hodMail, "GET", "/api/approvals")).status === 403 && (await api(hodMail, "GET", "/api/admin/users")).status === 403);
     const hDb = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
     await hDb.auth.signInWithPassword({ email: hodMail, password: env.DEMO_PASSWORD });
     const hidden = await Promise.all([hDb.from("approvals").select("id").neq("type", "profile_edit").limit(1), hDb.from("profiles").select("id").eq("id", cseStudent)]);
@@ -1116,16 +1140,16 @@ async function main() {
       check("17: a student who didn't consent → 404", (await api(recEmail, "GET", `/api/recruiter/students/${hidden}`)).status === 404);
 
       await admin.from("applications").insert({ college_id: sieId, student_id: testerId, drive_id: p17Drive.id, stage: "applied" });
-      const sl = await api(recEmail, "POST", `/api/recruiter/drives/${p17Drive.id}/shortlist`, { student_ids: [testerId, hidden], note: "Strong verified skills" });
+      const sl = await api(recEmail, "POST", `/api/recruiter/drives/${p17Drive.id}/decisions`, { decision: "shortlist", student_ids: [testerId, hidden], note: "Strong verified skills" });
       const slRow = sl.body.data ? (await admin.from("approvals").select("type, status, proposed_by, payload").eq("id", sl.body.data.approval_id).single()).data : null;
-      check("POST /api/recruiter/drives/:id/shortlist → pending 'shortlist' approval by recruiter:<id>; non-consented id skipped", sl.status === 201
+      check("POST /api/recruiter/drives/:id/decisions → pending 'shortlist' approval by recruiter:<id>; non-consented id skipped", sl.status === 201
         && slRow?.type === "shortlist" && slRow.status === "pending" && slRow.proposed_by === `recruiter:${recId}` && sl.body.data.skipped.includes(hidden)
         && JSON.stringify(sl.body.data.proposed) === JSON.stringify([testerId]), { body: sl.body, slRow });
       const stageBefore = (await admin.from("applications").select("stage").eq("drive_id", p17Drive.id).eq("student_id", testerId).single()).data!.stage;
       const dec = await api("officer@sie.demo", "POST", `/api/approvals/${sl.body.data?.approval_id}/decide`, { decision: "approved" });
       const stageAfter = (await admin.from("applications").select("stage").eq("drive_id", p17Drive.id).eq("student_id", testerId).single()).data!.stage;
       check("17: nothing changes until the officer approves; approval runs the Phase 9 executor → shortlisted", stageBefore === "applied" && dec.status === 200 && stageAfter === "shortlisted", { stageBefore, stageAfter, dec: dec.body });
-      check("17: shortlist on a drive without access → 404", (await api("recruiter@nimbus.demo", "POST", `/api/recruiter/drives/${p17Drive.id}/shortlist`, { student_ids: [testerId] })).status === 404);
+      check("17: shortlist on a drive without access → 404", (await api("recruiter@nimbus.demo", "POST", `/api/recruiter/drives/${p17Drive.id}/decisions`, { decision: "shortlist", student_ids: [testerId] })).status === 404);
 
       const reqText = "We need backend engineers comfortable with SQL, Python and REST APIs; Docker is a plus. Freshers with strong projects are welcome. CTC 9 LPA.";
       const rq = await api(recEmail, "POST", `/api/recruiter/drives/${p17Drive.id}/requirements`, { text: reqText });

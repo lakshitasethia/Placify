@@ -243,3 +243,14 @@
   line-height: 1.45;
   color: var(--muted);
 }
+@media (max-width: 560px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpi {
+    padding: 14px 16px;
+  }
+  .kpiValue {
+    font-size: 23px;
+  }
+}

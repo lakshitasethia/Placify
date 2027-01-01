@@ -67,7 +67,7 @@ export default function BatchFit({ jdId }: { jdId: string }) {
               </li>
             ))}
           </ul>
-          <p className={kit.note}>{m.note} To shortlist, open a drive for this JD and propose a shortlist from its applicants.</p>
+          <p className={kit.note}>{m.note} This is only a guide to fit: the company picks from the students who apply.</p>
         </>
       )}
     </Loader>

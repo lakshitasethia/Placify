@@ -15,7 +15,7 @@ const ROLE_LABEL: Record<string, string> = { student: "student", officer: "T&P o
 const TIME = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 const ENTITY_LABEL: Record<string, string> = {
-  approvals: "AI proposal",
+  approvals: "Proposal",
   appeals: "Appeal",
   drives: "Drive",
   applications: "Application",
@@ -36,13 +36,15 @@ const ENTITY_LABEL: Record<string, string> = {
 };
 
 const ACTION_LABEL: Record<string, string> = {
-  approval_approved: "Approved an AI proposal",
-  approval_rejected: "Rejected an AI proposal",
-  approval_overridden: "Approved an AI proposal with changes",
+  approval_approved: "Approved a proposal",
+  approval_rejected: "Rejected a proposal",
+  approval_overridden: "Approved a proposal with changes",
   appeal_approved: "Approved an appeal",
   appeal_rejected: "Rejected an appeal",
   shortlist_proposed: "Proposed a shortlist",
   shortlist_applied: "Shortlisted students",
+  recruiter_decision_sent: "Sent a decision to the college",
+  recruiter_decision_released: "Released a company's decision",
   applications_staged: "Moved applicants to a new round",
   offer_made: "Recorded an offer",
   drive_created: "Created a drive",

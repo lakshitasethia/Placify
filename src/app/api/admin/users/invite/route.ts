@@ -2,8 +2,8 @@ import { z } from "zod";
 import { AppError, getAuthContext, ok, parseBody, requireRole, withHandler } from "@/lib/api";
 import { createAccount } from "@/lib/accounts";
 import { auditUser } from "@/lib/audit";
-import { linkMail, sendMail } from "@/lib/mail";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { mailInvite } from "@/lib/team";
 import { BRANCHES } from "@/types/roles";
 
 const Body = z.object({
@@ -35,9 +35,6 @@ export const POST = withHandler(async (req: Request) => {
   const acc = await createAccount({ email: body.email, role: body.role, collegeId, universityId: college.university_id, fullName: body.full_name,
     dept: body.role === "dept_coord" ? body.dept : null });
   await auditUser({ ...ctx, collegeId }, "user_invited", "profiles", acc.userId, { role: body.role, dept: body.dept ?? null });
-  const label = { officer: "placement officer", dept_coord: `Head of Department, ${body.dept}`, college_admin: "college admin" }[body.role];
-  const mail = await sendMail({ to: body.email.toLowerCase(), collegeId, subject: `You're invited to Placify as ${label} (${college.name})`,
-    html: linkMail([`Hi ${body.full_name},`, `${ctx.profile.full_name ?? "Your administrator"} invited you to join ${college.name} on Placify as ${label}.`],
-      "Accept the invite and set a password", acc.link) });
+  const mail = await mailInvite(ctx, { email: body.email.toLowerCase(), full_name: body.full_name, role: body.role, dept: body.dept, collegeId, college: college.name as string }, acc.link);
   return ok({ user_id: acc.userId, email: body.email.toLowerCase(), role: body.role, college_id: collegeId, mail }, 201);
 });

@@ -1,4 +1,5 @@
-// Plain-language titles and one-line summaries for AI proposals in the approval queue.
+// Plain-language titles and one-line summaries for the approval queue: AI proposals, and decisions companies send.
+import { decisionOf, DECISION_LABEL, fromRecruiter } from "@/lib/engines/decisions";
 import type { Approval } from "./types";
 
 export type Lookups = { drives: Map<string, string>; companies: Map<string, string> } | null;
@@ -14,12 +15,19 @@ export const TYPE_LABEL: Record<string, string> = {
   fairness_review: "Fairness check",
   eligibility_override: "Eligibility exception",
   slot_allocation: "Interview slot",
+  round_result: "Round result",
+  offers: "Offers",
 };
 
 /** What the proposal is about, e.g. "Shortlist for Frappe – Backend Developer". */
-export function approvalTitle(a: Approval, lk: Lookups): string {
+export function approvalTitle(a: Pick<Approval, "type" | "payload" | "proposed_by">, lk: Lookups): string {
   const p = a.payload;
   const drive = str(p.drive) ?? (str(p.drive_id) && lk?.drives.get(String(p.drive_id))) ?? null;
+  if (fromRecruiter(a.proposed_by)) {
+    const company = str(p.company) ?? "Company";
+    const role = drive?.startsWith(company) ? drive.slice(company.length).replace(/^[\s–—-]+/, "") : drive; // drives are often titled "Company – Role"
+    return `${company}${role ? `, ${role}` : ""}: ${DECISION_LABEL[decisionOf(p)].toLowerCase()}`;
+  }
   switch (a.type) {
     case "shortlist":
       return `Shortlist for ${drive ?? "a drive"}`;
@@ -30,7 +38,7 @@ export function approvalTitle(a: Approval, lk: Lookups): string {
     case "eligibility_override":
       return `Eligibility exception for ${drive ?? "a drive"}`;
     case "slot_allocation": {
-      const company = str(p.company_id) ? lk?.companies.get(String(p.company_id)) : null;
+      const company = str(p.company) ?? (str(p.company_id) ? lk?.companies.get(String(p.company_id)) : null);
       return `Interview slot${company ? ` for ${company}` : ""}`;
     }
     default:
@@ -41,6 +49,10 @@ export function approvalTitle(a: Approval, lk: Lookups): string {
 /** One line on what approving would do. */
 export function approvalSummary(a: Approval): string {
   const p = a.payload;
+  if (fromRecruiter(a.proposed_by)) {
+    const n = arr(p.students).length;
+    return `${n} student${n === 1 ? "" : "s"} chosen by the company${p.ctc_lpa ? `, ₹${p.ctc_lpa} LPA` : ""}`;
+  }
   switch (a.type) {
     case "shortlist": {
       const n = arr(p.students).length;

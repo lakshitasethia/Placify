@@ -485,6 +485,17 @@ button.rowLink {
   font-size: 13px;
   color: var(--muted);
 }
+/* A list that can only be read: no checkbox column. */
+.readOnly label {
+  grid-template-columns: 1fr auto;
+  cursor: default;
+}
+.readOnly label:hover {
+  background: none;
+}
+.readOnly .pickWhy {
+  grid-column: 1 / -1;
+}
 .pickOff .pickName {
   color: var(--muted);
   text-decoration: line-through;

@@ -9,7 +9,7 @@ All accounts use the password in `DEMO_PASSWORD` (default `Placify@2026`). The r
 | `recruiter@nimbus.demo` | recruiter, Frappe | step 6 |
 | `univ@mtu.demo` | university admin | step 7 |
 | `officer@wit.demo` | officer at College B (WIT) | step 7 (isolation) |
-| `admin@sie.demo`, `coord.cse@sie.demo` | college admin, CSE department coordinator | optional |
+| `admin@sie.demo`, `coord.cse@sie.demo` | college admin, CSE HOD | optional |
 
 **Never use `apitest@sie.demo` on stage**: it belongs to the test suite.
 
@@ -54,7 +54,7 @@ Placement data today lives in Excel files and PDF resumes. Nobody can tell wheth
 
 ## 4. Officer: drive with fairness and audit (1.5 min)
 1. **JD upload** (`POST /api/officer/jds`) → batch match (`GET /api/officer/jds/:id/batch-match`).
-2. **AI shortlist** for Frappe (`POST /api/officer/drives/:id/propose-shortlist`): a pending approval, ranked with reasons. Approve it.
+2. **Frappe's shortlist** (Approvals): the recruiter picked these students. The officer can release the list or send it back with a reason, but can't change the names. Release it.
 3. **Fairness** for Jio Star – Analyst (`GET /api/officer/fairness?drive_id=…`): the **gender impact ratio is 0.54**, flagged red, with a p-value. Acknowledge the fairness review in the queue.
 4. **Appeals inbox**: resolve Rahul's appeal (`POST /api/officer/appeals/:id/resolve`). His ZS Associates card updates.
 5. **Audit log** (`GET /api/audit`, then `GET /api/audit/verify`): the chain shows ✅. Every step above is in it.
@@ -68,7 +68,7 @@ Placement data today lives in Excel files and PDF resumes. Nobody can tell wheth
 ## 6. Recruiter (30 s), `recruiter@nimbus.demo`
 1. **Search** for students with verified SQL and Python (`GET /api/recruiter/search?skills=sql,python`). The results come with match %, a "why" and public evidence. It only shows students who consented to share with Frappe. Gender, category and contact details are never shown; filtering on gender returns 400.
 2. Open a profile (`GET /api/recruiter/students/:id`). The view is logged on the student's privacy page.
-3. Propose a shortlist (`POST /api/recruiter/drives/:id/shortlist`). It goes to the officer's approval queue.
+3. Decide who moves on (`POST /api/recruiter/drives/:id/decisions`): shortlist, test, interview, not selected or offers. Students hear once the officer releases it.
 
 ## 7. Close (30 s)
 1. **NAAC/NIRF export** (`/api/officer/export/naac.xlsx`): criteria 5.2.1–5.2.3, NIRF graduate outcomes, and an evidence sheet with an audit hash for every offer.

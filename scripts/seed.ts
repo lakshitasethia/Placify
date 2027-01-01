@@ -376,7 +376,7 @@ export function generate(skillId: Map<string, string>, env: { hero: Record<"gith
     return id;
   };
   const officerA = staff("officer@sie.demo", "officer", A, null, "T&P officer, College A (SIE)");
-  staff("coord.cse@sie.demo", "dept_coord", A, "CSE", "CSE department coordinator, College A");
+  staff("coord.cse@sie.demo", "dept_coord", A, "CSE", "CSE HOD, College A");
   staff("admin@sie.demo", "college_admin", A, null, "College admin, College A");
   const officerB = staff("officer@wit.demo", "officer", B, null, "T&P officer, College B (WIT) — isolation demo");
   staff("univ@mtu.demo", "univ_admin", null, null, "University admin (roll-up only)");
@@ -629,11 +629,11 @@ export function generate(skillId: Map<string, string>, env: { hero: Record<"gith
 
   add("workshops", { id: uuid(), college_id: A.id, skill_id: skillId.get("sql"), title: "SQL Bootcamp — CSE batch 2027", date: dateOnly(-42), batch: 2027, branch: "CSE", before_pct: 60, after_pct: 25, created_at: at(-50) });
 
-  // Approvals (pending) + appeals (pending)
+  // Approvals (pending; Frappe has a recruiter, so its shortlist is theirs) + appeals (pending)
   const nimbusApplicants = final.filter((s) => !special.has(s) && decisions.get(`${s.id}:${nimbus.drive.id}`)!.eligible)
     .sort((a, b) => b.ability - a.ability).slice(0, 15);
-  add("approvals", { id: uuid(), college_id: A.id, type: "shortlist", proposed_by: "shortlist-agent", status: "pending", created_at: at(-1),
-    payload: { drive_id: nimbus.drive.id, drive: nimbus.drive.title, method: "explainable match score; no hidden factors", students: nimbusApplicants.map((s, i) => ({
+  add("approvals", { id: uuid(), college_id: A.id, type: "shortlist", proposed_by: `recruiter:${recruiterId}`, status: "pending", created_at: at(-1),
+    payload: { decision: "shortlist", drive_id: nimbus.drive.id, drive: nimbus.drive.title, company: "Frappe", method: "selected by the recruiter", note: null, students: nimbusApplicants.map((s, i) => ({
       id: s.id, name: s.name, score: Math.round(92 - i * 2), reasons: [`${s.verified.size} verified skills`, `Eligible under rule v${nimbus.version}`] })) } });
   const orbitly = upcoming[1];
   const nearMiss = final.filter((s) => !special.has(s) && s.backlogs === 0 && ["CSE", "IT"].includes(s.branch) && s.cgpa >= 7.2 && s.cgpa < 7.5);
@@ -672,7 +672,7 @@ export function generate(skillId: Map<string, string>, env: { hero: Record<"gith
   addDrive(B, bCompanies[1], officerB, { role: "Data Analyst", slug: "data-analyst", ctc: 5.5, day: 30, status: "published", rules: [[R.cgpa(6), b27]] });
 
   // Test-only coordinator for test:api (dept TEST: owns no students). Created after every other draw so nothing else shifts.
-  staff("coord.test@sie.demo", "dept_coord", A, "TEST", "TEST-ONLY dept coordinator (dept TEST) used by npm run test:api; not for demos");
+  staff("coord.test@sie.demo", "dept_coord", A, "TEST", "TEST-ONLY HOD (dept TEST) used by npm run test:api; not for demos");
 
   return { A, B, hero, upcoming, decisions, fairness, current, final, placedNow };
 }

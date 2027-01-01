@@ -85,6 +85,9 @@ export const AGENT_LABEL: Record<string, string> = {
   "scheduler-agent": "Scheduling agent",
 };
 
+/** Who a proposal is from: an agent, or the company's recruiter. */
+export const proposerLabel = (by: string) => AGENT_LABEL[by] ?? (by.startsWith("recruiter:") ? "Recruiter" : by);
+
 export const DRIVE_STATUS: Record<string, string> = {
   draft: "Draft",
   scheduled: "Scheduled",

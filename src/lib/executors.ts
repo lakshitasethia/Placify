@@ -6,6 +6,7 @@ import { executeSlotAllocation } from "@/lib/invites";
 import { executeEligibilityOverride } from "@/lib/eligibility";
 import { executeProfileEdit } from "@/lib/edit-access";
 import { executeFairnessReview } from "@/lib/fairness";
+import { executeRecruiterDecision } from "@/lib/recruiter-decisions";
 import { executeRiskFlag } from "@/lib/risk";
 
 export const approvalExecutors: Record<ApprovalType, ApprovalExecutor | null> = {
@@ -15,4 +16,6 @@ export const approvalExecutors: Record<ApprovalType, ApprovalExecutor | null> = 
   slot_allocation: executeSlotAllocation,
   fairness_review: executeFairnessReview,
   profile_edit: executeProfileEdit,
+  round_result: executeRecruiterDecision,
+  offers: executeRecruiterDecision,
 };

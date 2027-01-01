@@ -110,7 +110,7 @@ These are the rules Placify is built around, and they are enforced in the code, 
 
 ### Recruiter and university admin
 
-- **Recruiters** get access to the drives they were invited to. They search verified skills (only students who consented, and only the eligible ones), view profiles, and send shortlist proposals that still go through the officer.
+- **Recruiters** get access to the drives they were invited to. They search verified skills (only students who consented, and only the eligible ones), view profiles, and decide who is shortlisted, moves to the next round, is turned down or gets an offer. The placement office releases each decision to the students or sends it back with a reason; it can't change who was picked.
 - **University admins** see roll-up counts and tier-level fairness across colleges, with no student rows.
 
 ---
@@ -162,7 +162,7 @@ This is the central design rule. An agent never changes a student's candidacy on
 
 | Proposal | What the officer can do | What runs on approval |
 | --- | --- | --- |
-| **Shortlist** | Edit the ranked list, then approve | Exactly those students move to *shortlisted* and are told |
+| **Shortlist** | Release the company's list | Exactly those students move to *shortlisted* and are told |
 | **Eligibility exception** | Approve or reject a student's appeal | The student becomes eligible and is told why |
 | **At-risk list** | Edit the list, then approve | Only the approved students get a gentle note and a gap report |
 | **Drive slot** | Approve the company's chosen date | A draft drive appears on the calendar and the company gets a confirmation |

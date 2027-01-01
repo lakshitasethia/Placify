@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const DEMO_ACCOUNTS = {
   student: "akarshaksingh@gmail.com",
   officer: "officer@sie.demo",
+  hod: "coord.cse@sie.demo",
   recruiter: "recruiter@nimbus.demo",
   university: "univ@mtu.demo",
 } as const;

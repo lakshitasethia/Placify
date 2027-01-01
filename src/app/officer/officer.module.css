@@ -17,14 +17,11 @@
 
 .home {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 36px 28px;
+  gap: 38px;
+  max-width: 980px;
 }
-.queue {
-  grid-column: 1 / -1;
-}
-.queue .h2 {
-  margin-bottom: 14px;
+.h2 + .queueList {
+  margin-top: 14px;
 }
 
 .queueList {
@@ -37,13 +34,15 @@
   border-top: 1px solid var(--line);
 }
 .queueItem,
+.driveItem,
 .queueDone {
   display: flex;
   align-items: center;
   gap: 16px;
   padding: 16px 20px;
 }
-.queueItem:hover {
+.queueItem:hover,
+.driveItem:hover {
   background: #fbfaf6;
 }
 .queueIcon {
@@ -85,70 +84,28 @@
   color: var(--verified);
 }
 
-.facts {
-  align-self: start;
-  padding: 22px 24px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--white);
+.driveDate {
+  flex: none;
+  width: 104px;
+  font-size: 14px;
+  color: var(--text);
 }
-.facts dl {
-  margin: 12px 0 18px;
-}
-.facts dl div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  font-size: 14.5px;
-}
-.facts dl div + div {
-  border-top: 1px solid var(--line);
-}
-.facts dt {
+.driveCount {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
-.facts dd {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--navy);
-}
 
-.watch {
-  list-style: none;
-  margin-top: 8px;
-}
-.watch li + li {
-  border-top: 1px solid var(--line);
-}
-.watch a {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  font-size: 14.5px;
-  color: var(--navy);
-}
-.watch a:hover span {
-  text-decoration: underline;
-  text-decoration-color: var(--gold);
-  text-underline-offset: 3px;
-}
-.watch strong {
-  flex: none;
-  white-space: nowrap;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 1000px) {
-  .home {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 560px) {
-  .queueItem {
+@media (max-width: 640px) {
+  .driveItem {
     flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+  .driveDate {
+    width: 100%;
+  }
+  .driveItem .queueText {
+    flex-basis: 100%;
   }
   .queueText span {
     white-space: normal;

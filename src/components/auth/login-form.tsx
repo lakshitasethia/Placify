@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/components/api-client";
-import { STAFF_ROLES } from "@/types/roles";
 import type { Me } from "@/components/student/types";
+import { homeOf } from "@/types/roles";
 import { PREVIEW } from "@/components/preview/flag";
 import s from "./auth.module.css";
 import { supabaseBrowser } from "./supabase-browser";
@@ -16,6 +16,7 @@ import { supabaseBrowser } from "./supabase-browser";
 const DEMO = [
   { label: "Student", account: "student", email: "akarshaksingh@gmail.com" },
   { label: "T&P officer", account: "officer", email: "officer@sie.demo" },
+  { label: "HOD", account: "hod", email: "coord.cse@sie.demo" },
   { label: "Recruiter", account: "recruiter", email: "recruiter@nimbus.demo" },
   { label: "University admin", account: "university", email: "univ@mtu.demo" },
 ] as const;
@@ -25,17 +26,16 @@ const DEMO_FILL = "placify-demo-account"; // not a password: only marks the fiel
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Where a signed-in user belongs: ?next= if it's inside their own workspace (same-origin, like /auth/callback's safeNext), else its home. */
-function workspaceFor(role: string): string | null {
-  const home = role === "student" ? "/student" : STAFF_ROLES.includes(role) ? "/officer" : null;
+function workspaceFor(role: string): string {
+  const home = homeOf(role);
   const next = new URLSearchParams(window.location.search).get("next");
-  return home && next && /^\/(?![/\\])/.test(next) && next.startsWith(home) ? next : home;
+  return next && /^\/(?![/\\])/.test(next) && next.startsWith(home) ? next : home;
 }
 
 export default function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submitRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
@@ -57,14 +57,12 @@ export default function LoginForm() {
       const { data } = await supabaseBrowser().auth.getSession();
       if (!data.session) return;
       const res = await fetch("/api/me");
-      const home = res.ok ? workspaceFor(((await res.json()) as { data: Me }).data.role) : null;
-      if (home) router.replace(home);
+      if (res.ok) router.replace(workspaceFor(((await res.json()) as { data: Me }).data.role));
     })().catch(() => {}); // offline or signed out: the form stays
   }, [router]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setNotice(null);
     if (demo) return demoLogin(demo);
     if (!EMAIL.test(email.trim()) || !password) {
       setError("Enter a valid email and your password.");
@@ -89,7 +87,7 @@ export default function LoginForm() {
         );
         return;
       }
-      await goHome(email);
+      await goHome();
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -97,16 +95,10 @@ export default function LoginForm() {
     }
   }
 
-  /** After a sign-in: open the user's workspace, or explain that this role has none yet. */
-  async function goHome(who: string) {
+  /** After a sign-in: open the user's workspace. */
+  async function goHome() {
     const me = await api<Me>("/api/me");
-    const home = workspaceFor(me.role);
-    if (home) {
-      router.replace(home);
-      return;
-    }
-    await supabaseBrowser().auth.signOut();
-    setNotice(`${me.profile.full_name ?? who} is a ${me.role.replace("_", " ")} account. Only the student and placement office workspaces are built so far.`);
+    router.replace(workspaceFor(me.role));
   }
 
   /** Fill the form with a demo account and move focus to Log in. */
@@ -114,13 +106,11 @@ export default function LoginForm() {
     setEmail(d.email);
     setPassword(DEMO_FILL);
     setError(null);
-    setNotice(null);
     submitRef.current?.focus();
   }
 
   async function demoLogin({ account, label }: Demo) {
     setError(null);
-    setNotice(null);
     setBusy(true);
     if (PREVIEW) {
       router.replace("/student");
@@ -133,7 +123,7 @@ export default function LoginForm() {
         setError(`Couldn't open the ${label} demo account: ${otpError.message}`);
         return;
       }
-      await goHome(label);
+      await goHome();
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -144,7 +134,7 @@ export default function LoginForm() {
   return (
     <>
       <h1 className={s.title}>Log in</h1>
-      <p className={s.lede}>Students, T&amp;P officers, HODs and recruiters all sign in here.</p>
+      <p className={s.lede}>Students, T&amp;P officers, HODs, recruiters and universities all sign in here.</p>
 
       {PREVIEW && (
         <p className={s.info} role="note">
@@ -157,14 +147,9 @@ export default function LoginForm() {
             {error}
           </p>
         )}
-        {confirmed && !error && !notice && (
+        {confirmed && !error && (
           <p className={s.info} role="status">
             Your email is confirmed. Log in with the email and password you signed up with.
-          </p>
-        )}
-        {notice && (
-          <p className={s.info} role="status">
-            {notice}
           </p>
         )}
         <div className={s.field}>

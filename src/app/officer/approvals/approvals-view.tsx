@@ -1,12 +1,13 @@
 "use client";
-// AI approval queue. Agents only propose; nothing touching a student's candidacy happens until an officer decides here.
-// Shortlists and at-risk lists can be trimmed before approving (sent as payloadOverride, recorded as "approved with changes").
+// Approval queue. Agents only propose, and companies send their decisions here; nothing reaches a student until an officer decides.
+// A company's list is released as it is or sent back with a reason. Agent shortlists and at-risk lists can be trimmed before approving (sent as payloadOverride, recorded as "approved with changes").
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { api, errorText, useApi } from "@/components/api-client";
-import { AGENT_LABEL, kit, ScoreBar, SidePanel, Tabs } from "@/components/officer/kit";
+import { kit, proposerLabel, ScoreBar, SidePanel, Tabs } from "@/components/officer/kit";
 import { approvalSummary, approvalTitle, TYPE_LABEL, type Lookups } from "@/components/officer/approval-text";
+import { decisionOf, fromRecruiter, type Decision } from "@/lib/engines/decisions";
 import type { Approval, Company, DriveRow } from "@/components/officer/types";
 import { fmtDate, Loader, Notice, PageHeader, ui } from "@/components/student/ui";
 
@@ -39,7 +40,7 @@ export default function ApprovalsView() {
     <>
       <PageHeader
         title="Approvals"
-        lede="The agents propose shortlists, at-risk lists and fairness reviews. Nothing reaches a student until you approve it here, and every decision is written to the audit log."
+        lede="Companies send who they picked, and the agents flag at-risk students and fairness gaps. Nothing reaches a student until you decide here, and every decision is written to the audit log."
       />
       <div className={kit.toolbar}>
         <Tabs
@@ -68,7 +69,7 @@ export default function ApprovalsView() {
             <div className={ui.empty}>
               <strong>{status === "pending" ? "Nothing waiting" : `No ${STATUS_LABEL[status].toLowerCase()} proposals`}</strong>
               {status === "pending"
-                ? "New proposals appear here when an agent shortlists a drive, scores at-risk students, or spots a fairness gap."
+                ? "New items appear here when a company sends a decision, or an agent scores at-risk students or spots a fairness gap."
                 : "Decisions you make show up here."}
             </div>
           ) : (
@@ -94,7 +95,7 @@ export default function ApprovalsView() {
                         <span className={`${kit.sub} ${kit.clamp}`}>{approvalSummary(a)}</span>
                       </td>
                       <td className={kit.nowrap}>{TYPE_LABEL[a.type] ?? a.type}</td>
-                      <td className={kit.nowrap}>{AGENT_LABEL[a.proposed_by] ?? a.proposed_by}</td>
+                      <td className={kit.nowrap}>{proposerLabel(a.proposed_by)}</td>
                       {status !== "pending" && <td className={kit.nowrap}>{fmtDate(a.decided_at)}</td>}
                     </tr>
                   ))}
@@ -108,11 +109,22 @@ export default function ApprovalsView() {
       <SidePanel
         open={!!open}
         onClose={() => setOpenId(null)}
-        kicker={open ? `${TYPE_LABEL[open.type] ?? open.type}, from the ${(AGENT_LABEL[open.proposed_by] ?? open.proposed_by).toLowerCase()}` : ""}
+        kicker={open ? `${TYPE_LABEL[open.type] ?? open.type}, from the ${proposerLabel(open.proposed_by).toLowerCase()}` : ""}
         title={open ? approvalTitle(open, lk) : ""}
         wide={open?.type === "fairness_review"}
       >
-        {open && (
+        {open && fromRecruiter(open.proposed_by) && (
+          <CompanyDecision
+            key={open.id}
+            a={open}
+            onDecided={(msg) => {
+              setOpenId(null);
+              setDone(msg);
+              q.reload();
+            }}
+          />
+        )}
+        {open && !fromRecruiter(open.proposed_by) && (
           <ApprovalDetail
             key={open.id}
             a={open}
@@ -379,6 +391,119 @@ function ApprovalDetail({ a, lk, onDecided }: { a: Approval; lk: Lookups; onDeci
         <div className={kit.decide}>
           <p>
             <strong>{STATUS_LABEL[a.status as Status] ?? a.status}</strong> on {fmtDate(a.decided_at)}.
+          </p>
+          {a.note && <p className={kit.quote}>{a.note}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+const RELEASE_EFFECT: Record<Decision, string> = {
+  shortlist: "Releasing moves them to Shortlisted and tells them.",
+  test: "Releasing moves them to the test round and tells them.",
+  interview: "Releasing moves them to the interview round and tells them.",
+  reject: "Releasing tells them they were not selected for this drive.",
+  offer: "Releasing records the offers and tells the students, who can accept or decline.",
+};
+
+/** A company's own decision: the office checks it, then releases it as it is or sends it back with a reason. It can't change the names. */
+function CompanyDecision({ a, onDecided }: { a: Approval; onDecided: (msg: string) => void }) {
+  const p = a.payload;
+  const decision = decisionOf(p);
+  const students = (Array.isArray(p.students) ? p.students : []) as Person[];
+  const checks = (p.checks ?? {}) as { notEligible?: string[]; alreadyPlaced?: string[] };
+  const [notEligible, placed] = [new Set(checks.notEligible), new Set(checks.alreadyPlaced)];
+  const company = typeof p.company === "string" ? p.company : "the company";
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const plural = (n: number) => `${n} student${n === 1 ? "" : "s"}`;
+
+  async function decide(d: "approved" | "rejected") {
+    if (d === "rejected" && !note.trim()) return setError("Write a reason first. The recruiter sees it.");
+    setBusy(d);
+    setError(null);
+    try {
+      const r = await api<{ result?: { moved?: number; shortlisted?: number } }>(`/api/approvals/${a.id}/decide`, { method: "POST", body: { decision: d, note: note.trim() || undefined } });
+      onDecided(
+        d === "rejected"
+          ? `Sent back to ${company} with your reason. No student was told.`
+          : `Released: ${plural(r.result?.moved ?? r.result?.shortlisted ?? students.length)} updated and told.`,
+      );
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <>
+      <p className={kit.lead}>
+        {company} picked these students. {RELEASE_EFFECT[decision]} Who is picked is the company&apos;s decision, so the list can&apos;t be edited here.
+      </p>
+      {typeof p.ctc_lpa === "number" && (
+        <dl className={kit.facts}>
+          <dt>Package</dt>
+          <dd>₹{p.ctc_lpa} LPA</dd>
+        </dl>
+      )}
+      {typeof p.note === "string" && p.note && (
+        <>
+          <h3 className={kit.panelSub}>The recruiter&apos;s note</h3>
+          <p className={kit.quote}>{p.note}</p>
+        </>
+      )}
+      {a.status === "pending" && decision !== "reject" && notEligible.size + placed.size > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <Notice kind="alert">
+            {[notEligible.size ? `${plural(notEligible.size)} no longer eligible under the current rule` : null, placed.size ? `${plural(placed.size)} already accepted another offer` : null].filter(Boolean).join(", and ")}. If your
+            policy doesn&apos;t allow that, send the list back and say who.
+          </Notice>
+        </div>
+      )}
+      <h3 className={kit.panelSub}>Students ({students.length})</h3>
+      <ul className={`${kit.pick} ${kit.readOnly}`}>
+        {students.map((x) => (
+          <li key={x.id}>
+            <label>
+              <span className={kit.pickName}>{x.name}</span>
+              {x.score !== undefined && <ScoreBar score={x.score} />}
+              <span className={kit.pickWhy}>
+                {[...(x.reasons ?? []), ...(notEligible.has(x.id) ? ["No longer eligible"] : []), ...(placed.has(x.id) ? ["Already accepted another offer"] : [])].join(". ")}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {typeof p.drive_id === "string" && (
+        <p className={kit.decideRow} style={{ marginTop: 16 }}>
+          <Link href={`/officer/drives/${p.drive_id}`} className={ui.textLink}>
+            Open the drive
+          </Link>
+        </p>
+      )}
+      {a.status === "pending" ? (
+        <div className={kit.decide}>
+          <label className={ui.label} htmlFor="company-note">
+            Note <span className={kit.muted}>(needed to send it back; the recruiter sees it)</span>
+          </label>
+          <textarea id="company-note" className={kit.textarea} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
+          {error && <Notice kind="alert">{error}</Notice>}
+          <div className={kit.decideRow}>
+            <button type="button" className={`${ui.btn} ${ui.primary}`} onClick={() => decide("approved")} disabled={!!busy}>
+              {busy === "approved" ? "Releasing…" : `Release to ${plural(students.length)}`}
+            </button>
+            <button type="button" className={`${ui.btn} ${ui.ghost} ${kit.danger}`} onClick={() => decide("rejected")} disabled={!!busy}>
+              {busy === "rejected" ? "Sending…" : "Send back"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className={kit.decide}>
+          <p>
+            <strong>{a.status === "rejected" ? "Sent back" : "Released"}</strong> on {fmtDate(a.decided_at)}.
           </p>
           {a.note && <p className={kit.quote}>{a.note}</p>}
         </div>

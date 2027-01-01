@@ -243,3 +243,25 @@ export const Clock = (p: IconProps) => (
     <path d="M12 7.5V12l3 2" />
   </Svg>
 );
+
+export const Inbox = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 13l3-8h12l3 8v6H3v-6z" />
+    <path d="M3 13h5l1.5 3h5L16 13h5" />
+  </Svg>
+);
+
+export const Settings = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </Svg>
+);
+
+export const Search = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M16 16l4.5 4.5" />
+  </Svg>
+);

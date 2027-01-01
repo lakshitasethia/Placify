@@ -5,6 +5,9 @@ export type Overview = {
   college: { name: string; code: string } | null;
   scope: { dept: string | null };
   finalBatch: number;
+  season: { students: number; placed: number; placedPct: number; medianCtc: number | null; maxCtc: number | null; offers: number; drivesThisWeek: number };
+  queue: { kind: "approvals" | "appeals" | "evidence" | "edits" | "drafts"; count: number; detail: string[] }[];
+  nextDrives: { id: string; title: string | null; status: string | null; drive_date: string; company: string | null; role: string | null; ctc_lpa: number | null; eligible: number; applied: number }[];
   counts: {
     students: number | null;
     currentStudents: number | null;
@@ -60,6 +63,8 @@ export type DriveDetail = {
   active_rule_id: string | null;
   companies: { id: string; name: string; sector: string | null } | null;
   jds: { id: string; role: string | null; ctc_lpa: number | null } | null;
+  /** Recruiters deciding this drive; empty = the office records the company's results. */
+  recruiters: string[];
   rule_versions: RuleVersion[];
   counts: Funnel;
   applicants: Applicant[];

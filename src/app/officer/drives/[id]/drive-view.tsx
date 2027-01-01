@@ -1,5 +1,6 @@
 "use client";
-// One drive: funnel, applicants (stage moves, shortlist proposal, offers) and the eligibility rule (builder + versions).
+// One drive: funnel, applicants and the eligibility rule (builder + versions). The company's recruiter decides who moves on; the
+// office only records results here when the company has no recruiter login.
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -194,6 +195,8 @@ function Applicants({ d, onChange }: { d: DriveDetail; onChange: () => void }) {
   const count = (f: StageFilter) => (f === "all" ? active.length : d.applicants.filter((a) => a.stage === f).length);
   const rows = filter === "all" ? active : d.applicants.filter((a) => a.stage === filter);
   const closed = d.status === "completed";
+  const companyDecides = d.recruiters.length > 0;
+  const canRecord = canDecide && !closed && !companyDecides;
   const movable = (a: Applicant) => !["offer", "withdrawn"].includes(a.stage);
   const pick = rows.filter(movable);
   const allPicked = pick.length > 0 && pick.every((a) => selected.has(a.application_id));
@@ -249,12 +252,36 @@ function Applicants({ d, onChange }: { d: DriveDetail; onChange: () => void }) {
             </button>
           ))}
         </div>
-        {canDecide && !closed && waiting > 0 && (
+        {canRecord && waiting > 0 && (
           <button type="button" className={`${ui.btn} ${ui.gold}`} onClick={propose} disabled={!!busy || !d.jds} title={d.jds ? undefined : "This drive has no job description to rank against"}>
             {busy === "propose" ? "Ranking…" : `Propose a shortlist from ${waiting} applied`}
           </button>
         )}
       </div>
+      {canDecide && !closed && (
+        <div style={{ marginBottom: 14 }}>
+          <Notice kind="info">
+            {companyDecides ? (
+              <>
+                {d.recruiters.join(" and ")} {d.recruiters.length === 1 ? "decides" : "decide"} who moves on for {d.companies?.name ?? "the company"}. Their lists come to{" "}
+                <Link href="/officer/approvals" className={ui.textLink}>
+                  Approvals
+                </Link>{" "}
+                for you to release to students.
+              </>
+            ) : (
+              <>
+                {d.companies?.name ?? "This company"} has no active recruiter login, so record the results they send you here.{" "}
+                {d.companies && (
+                  <Link href={`/officer/companies?open=${d.companies.id}`} className={ui.textLink}>
+                    Invite their recruiter
+                  </Link>
+                )}
+              </>
+            )}
+          </Notice>
+        </div>
+      )}
       {msg && (
         <div style={{ marginBottom: 14 }}>
           <Notice kind={msg.kind}>{msg.text}</Notice>
@@ -271,7 +298,7 @@ function Applicants({ d, onChange }: { d: DriveDetail; onChange: () => void }) {
           <table className={kit.table}>
             <thead>
               <tr>
-                {canDecide && !closed && (
+                {canRecord && (
                   <th style={{ width: 40 }}>
                     <input
                       type="checkbox"
@@ -292,7 +319,7 @@ function Applicants({ d, onChange }: { d: DriveDetail; onChange: () => void }) {
             <tbody>
               {rows.map((a) => (
                 <tr key={a.application_id} data-click aria-selected={selected.has(a.application_id)} onClick={() => setOpenId(a.application_id)}>
-                  {canDecide && !closed && (
+                  {canRecord && (
                     <td onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
@@ -350,20 +377,20 @@ function Applicants({ d, onChange }: { d: DriveDetail; onChange: () => void }) {
           </button>
         </div>
       )}
-      <p className={s.footnote}>Shortlisting goes through an AI proposal you approve. Later rounds and offers are moved by hand here, and every move is logged.</p>
+      {canRecord && <p className={s.footnote}>Every result you record here is logged as entered on the company&apos;s behalf.</p>}
 
       <SidePanel open={!!open} onClose={() => setOpenId(null)} kicker={open ? STAGE_LABEL[open.stage] ?? open.stage : ""} title={open?.student?.full_name ?? "Student"}>
-        {open && <ApplicantDetail key={open.application_id} a={open} driveOpen={!closed} canDecide={canDecide} onChange={onChange} />}
+        {open && <ApplicantDetail key={open.application_id} a={open} canRecord={canRecord} onChange={onChange} />}
       </SidePanel>
     </>
   );
 }
 
-function ApplicantDetail({ a, driveOpen, canDecide, onChange }: { a: Applicant; driveOpen: boolean; canDecide: boolean; onChange: () => void }) {
+function ApplicantDetail({ a, canRecord, onChange }: { a: Applicant; canRecord: boolean; onChange: () => void }) {
   const [ctc, setCtc] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "success" | "alert"; text: string } | null>(null);
-  const canOffer = canDecide && driveOpen && !a.offer && !["withdrawn", "rejected", "offer"].includes(a.stage);
+  const canOffer = canRecord && !a.offer && !["withdrawn", "rejected", "offer"].includes(a.stage);
 
   async function offer(e: React.FormEvent) {
     e.preventDefault();

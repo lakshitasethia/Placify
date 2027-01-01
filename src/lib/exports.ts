@@ -2,11 +2,13 @@
 // as the JSON routes (caller's RLS client), and every export is audited. NAAC and students workbooks live in reports.ts.
 import PDFDocument from "pdfkit";
 import * as XLSX from "xlsx";
-import { AppError, type AuthContext } from "@/lib/api";
+import { type AuthContext } from "@/lib/api";
 import { heatmap, kpis, mockSummaryFor } from "@/lib/analytics";
 import { auditUser } from "@/lib/audit";
 import { listWorkshops } from "@/lib/market";
+import { MIN_GROUP } from "@/lib/engines/university";
 import { riskOverview } from "@/lib/risk";
+import { universityDashboard } from "@/lib/university";
 
 type Ctx = AuthContext & { collegeId: string };
 type Cell = string | number | null;
@@ -133,14 +135,17 @@ export async function reportPdf(ctx: Ctx, batch: number) {
   return buf;
 }
 
-/** University roll-up: per-college aggregates only (the view never returns student rows). */
-export async function rollupXlsx(ctx: AuthContext) {
-  const { data, error } = await ctx.db.from("v_university_rollup").select("*").order("college_name");
-  if (error) throw new AppError(500, "Could not load roll-up", error.message);
+/** The university dashboard for one batch as a workbook: colleges, branches, skill gaps. Counts only, never a student. */
+export async function rollupXlsx(ctx: AuthContext, batch?: number) {
+  const d = await universityDashboard(ctx, batch);
+  const ctc = (g: { medianCtc: number | null; ctcHidden: boolean }) => (g.ctcHidden ? `Under ${MIN_GROUP} placed` : g.medianCtc);
   const buf = workbook([
-    ["Colleges", [["College", "Students", "Placed", "Placement %", "Students with a verified skill %"],
-      ...data.map((c) => [c.college_name, Number(c.students), Number(c.placed), c.students ? Math.round((1000 * Number(c.placed)) / Number(c.students)) / 10 : null, c.verified_coverage_pct === null ? null : Number(c.verified_coverage_pct)])]],
+    ["Colleges", [["College", "Students", "Placed", "Placement %", "Change from last batch (pts)", "Offers", "Median package (LPA)", "Highest package (LPA)", "Students with a verified skill %", "Open drives"],
+      ...d.colleges.map((c) => [c.name, c.students, c.placed, c.placedPct, c.changePts, c.offers, ctc(c), c.maxCtc, c.verifiedPct, c.activeDrives])]],
+    ["Branches", [["Branch", "Students", "Placed", "Placement %", "Median package (LPA)", "Students with a verified skill %"],
+      ...d.branches.map((b) => [b.branch, b.students, b.placed, b.placedPct, ctc(b), b.verifiedPct])]],
+    ["Skill gaps", [["Skill", "Asked for in JDs %", "Students who proved it %", "Gap (pts)"], ...d.skillGaps.map((g) => [g.name, g.demandPct, g.verifiedPct, g.gap])]],
   ]);
-  await auditUser(ctx, "report_exported", "reports", null, { report: "university-rollup", colleges: data.length });
+  await auditUser(ctx, "report_exported", "reports", null, { report: "university-rollup", batch: d.batch, colleges: d.colleges.length });
   return buf;
 }

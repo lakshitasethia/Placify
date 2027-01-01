@@ -13,8 +13,8 @@ const ALLOW: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/officer\/(appeals\/[^/]+\/resolve|risk\/run|market\/scan|jds|workshops|drives\/[^/]+\/propose-shortlist|attestations\/[^/]+)$/],
   ["POST", /^\/api\/officer\/invites\/(send|parse-reply|[^/]+\/apply-reply)$/],
   ["POST", /^\/api\/public\/invites\/[^/]+\/respond$/],
-  // recruiter: shortlist proposal, requirements, round feedback
-  ["POST", /^\/api\/recruiter\/(drives\/[^/]+\/(shortlist|requirements)|applications\/[^/]+\/feedback)$/],
+  // recruiter: shortlists and results, requirements, round feedback
+  ["POST", /^\/api\/recruiter\/(drives\/[^/]+\/(decisions|requirements)|applications\/[^/]+\/feedback)$/],
   // anyone: mark notifications read; crons
   ["PATCH", /^\/api\/me\/notifications\/[^/]+$/],
   ["GET|POST", /^\/api\/cron\/[^/]+$/],

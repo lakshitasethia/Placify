@@ -1,194 +1,132 @@
 "use client";
-// Officer home: what's waiting for a decision, the drives coming up with their funnel, and a few college facts.
+// Placement office home: four numbers for the season, what's waiting for this person, and the next three drives.
 import Link from "next/link";
 import { useApi } from "@/components/api-client";
-import { BadgeCheck, Check, Scale, UserCheck } from "@/components/icons";
-import { approvalTitle } from "@/components/officer/approval-text";
-import { DriveTable } from "@/components/officer/drive-table";
+import { BadgeCheck, Briefcase, Check, FileText, Scale, UserCheck } from "@/components/icons";
+import x from "@/components/officer/insights.module.css";
+import { DRIVE_STATUS, kit } from "@/components/officer/kit";
 import { useStaff } from "@/components/officer/shell";
-import type { Approval, AppealRow, Attestation, DriveRow, FairnessSummary, Overview, RiskOverview, Workshop } from "@/components/officer/types";
-import { Loader, PageHeader, ui } from "@/components/student/ui";
+import type { Overview } from "@/components/officer/types";
+import { fmtWeekday, Loader, PageHeader, ui } from "@/components/student/ui";
 import s from "./officer.module.css";
 
-const n = (x: number | null | undefined) => (x ?? 0).toLocaleString("en-IN");
-const plural = (x: number, one: string, many: string) => `${x.toLocaleString("en-IN")} ${x === 1 ? one : many}`;
+const lpa = (v: number | null) => (v === null ? "–" : `₹${v} LPA`);
+
+const QUEUE: Record<Overview["queue"][number]["kind"], { icon: typeof Scale; href: string; one: string; many: string }> = {
+  approvals: { icon: BadgeCheck, href: "/officer/approvals", one: "proposal to approve or reject", many: "proposals to approve or reject" },
+  appeals: { icon: Scale, href: "/officer/appeals", one: "eligibility appeal", many: "eligibility appeals" },
+  evidence: { icon: UserCheck, href: "/officer/evidence", one: "certificate to check", many: "certificates to check" },
+  edits: { icon: FileText, href: "/officer/students?requests=1", one: "request to edit a profile", many: "requests to edit a profile" },
+  drafts: { icon: Briefcase, href: "/officer/drives", one: "draft drive to finish", many: "draft drives to finish" },
+};
 
 export default function OverviewView() {
-  const { me, canDecide } = useStaff();
+  const { me } = useStaff();
   const q = useApi<Overview>("/api/officer/overview");
-  const drives = useApi<DriveRow[]>("/api/officer/drives");
-  const approvals = useApi<Approval[]>(canDecide ? "/api/approvals?status=pending" : null);
-  const appeals = useApi<AppealRow[]>("/api/officer/appeals?status=pending");
-  const evidence = useApi<Attestation[]>("/api/officer/attestations?status=pending");
-  const risk = useApi<RiskOverview>(q.data ? `/api/officer/risk?batch=${q.data.finalBatch}` : null);
-  const fairness = useApi<FairnessSummary>(canDecide ? "/api/officer/fairness/summary" : null);
-  const workshops = useApi<Workshop[]>("/api/officer/workshops");
   const first = (me.profile.full_name ?? "").split(" ")[0];
 
   return (
     <>
       <PageHeader
-        title={first ? `Hello, ${first}` : "Overview"}
-        lede={
-          q.data?.college
-            ? `${q.data.college.name}${q.data.scope.dept ? `, ${q.data.scope.dept} department` : ""}. Placement season for the ${q.data.finalBatch} batch.`
-            : undefined
-        }
+        title={first ? `Hello, ${first}` : "Home"}
+        lede={q.data?.college ? `${q.data.college.name}${q.data.scope.dept ? `, ${q.data.scope.dept} department` : ""}. Placement season for the ${q.data.finalBatch} batch.` : undefined}
       />
       <Loader q={q} label="Loading your college…">
-        {(o) => {
-          const now = new Date().toISOString();
-          const upcoming = (drives.data ?? [])
-            .filter((d) => d.status !== "completed" && (d.drive_date ?? "") >= now)
-            .sort((a, b) => (a.drive_date ?? "").localeCompare(b.drive_date ?? ""));
-          const closed = (drives.data ?? []).filter((d) => d.status === "completed");
-          const offers = closed.reduce((t, d) => t + d.counts.offers, 0);
-          return (
-            <div className={s.home}>
-              <section className={s.queue} aria-labelledby="queue-title">
-                <h2 id="queue-title" className={s.h2}>
-                  Waiting for you
-                </h2>
-                <ul className={s.queueList}>
-                  {canDecide && (
-                    <QueueRow
-                      icon={<BadgeCheck size={20} />}
-                      count={o.counts.pendingApprovals ?? 0}
-                      what={(x) => plural(x, "AI proposal to approve or reject", "AI proposals to approve or reject")}
-                      detail={approvals.data?.slice(0, 3).map((a) => approvalTitle(a, { drives: new Map((drives.data ?? []).map((d) => [d.id, d.title])), companies: new Map() })).join("; ")}
-                      href="/officer/approvals"
-                      none="No AI proposals waiting."
-                    />
-                  )}
-                  <QueueRow
-                    icon={<Scale size={20} />}
-                    count={o.counts.pendingAppeals ?? 0}
-                    what={(x) => plural(x, "student appeal against an eligibility decision", "student appeals against eligibility decisions")}
-                    detail={appeals.data
-                      ?.slice(0, 3)
-                      .map((a) => `${a.students?.full_name ?? "A student"}, ${a.decision.drive ?? "a drive"}`)
-                      .join("; ")}
-                    href="/officer/appeals"
-                    none="No appeals waiting."
-                  />
-                  <QueueRow
-                    icon={<UserCheck size={20} />}
-                    count={evidence.data?.length ?? 0}
-                    what={(x) => plural(x, "uploaded certificate to check", "uploaded certificates to check")}
-                    detail={evidence.data
-                      ?.slice(0, 3)
-                      .map((e) => `${e.students?.full_name ?? "A student"}: ${e.title}`)
-                      .join("; ")}
-                    href="/officer/evidence"
-                    none="No uploads waiting to be checked."
-                  />
-                </ul>
-              </section>
+        {({ season, queue, nextDrives }) => (
+          <div className={s.home}>
+            <section className={x.kpis} aria-label="The season so far">
+              <Kpi label="Placed" value={`${season.placedPct}%`} sub={`${season.placed} of ${season.students} students`} />
+              <Kpi label="Offers" value={season.offers.toLocaleString("en-IN")} sub="Recorded this season" />
+              <Kpi label="Median package" value={lpa(season.medianCtc)} sub={season.maxCtc === null ? "Nobody placed yet" : `Highest ${lpa(season.maxCtc)}`} />
+              <Kpi label="Drives this week" value={String(season.drivesThisWeek)} sub="In the next 7 days" />
+            </section>
 
-              <section className={s.upcoming} aria-labelledby="drives-title">
-                <div className={s.sectionHead}>
-                  <h2 id="drives-title" className={s.h2}>
-                    Coming up
-                  </h2>
-                  <Link href="/officer/drives" className={ui.textLink}>
-                    All drives
-                  </Link>
-                </div>
-                {drives.data && upcoming.length === 0 ? (
-                  <div className={ui.empty}>
-                    <strong>No drives scheduled</strong>
-                    Create a drive from the Drives page, add its eligibility rule, then open it to students.
-                  </div>
-                ) : (
-                  <DriveTable drives={upcoming.slice(0, 6)} loading={!drives.data} />
-                )}
-              </section>
-
-              <aside className={s.facts} aria-labelledby="facts-title">
-                <h2 id="facts-title" className={s.h2}>
-                  {o.scope.dept ? `${o.scope.dept} department` : "Your college"}
-                </h2>
-                <dl>
-                  <div>
-                    <dt>Students on record</dt>
-                    <dd>{n(o.counts.students)}</dd>
-                  </div>
-                  <div>
-                    <dt>In the {o.finalBatch} batch or later</dt>
-                    <dd>{n(o.counts.currentStudents)}</dd>
-                  </div>
-                  <div>
-                    <dt>Skills verified by quiz</dt>
-                    <dd>{n(o.counts.verifiedSkills)}</dd>
-                  </div>
-                  <div>
-                    <dt>Drives closed</dt>
-                    <dd>{drives.data ? n(closed.length) : "…"}</dd>
-                  </div>
-                  <div>
-                    <dt>Offers from closed drives</dt>
-                    <dd>{drives.data ? n(offers) : "…"}</dd>
-                  </div>
-                </dl>
-                <Link href="/officer/students" className={ui.textLink}>
-                  Browse students
-                </Link>
-                <h2 className={s.h2} style={{ marginTop: 28 }}>
-                  Worth a look
-                </h2>
-                <ul className={s.watch}>
-                  <li>
-                    <Link href="/officer/risk">
-                      <span>High-risk students, {o.finalBatch} batch</span>
-                      <strong>{risk.data ? (risk.data.students.length ? risk.data.bands.High : "Not scored") : "…"}</strong>
-                    </Link>
+            <section aria-labelledby="queue-title">
+              <h2 id="queue-title" className={s.h2}>
+                Waiting for you
+              </h2>
+              <ul className={s.queueList}>
+                {queue.length === 0 && (
+                  <li className={s.queueDone}>
+                    <span className={s.queueIcon}>
+                      <Check size={16} />
+                    </span>
+                    <p>You&apos;re all caught up.</p>
                   </li>
-                  {canDecide && (
-                    <li>
-                      <Link href="/officer/fairness">
-                        <span>Drives with a fairness flag</span>
-                        <strong>{fairness.data ? fairness.data.flaggedDrives : "…"}</strong>
+                )}
+                {queue.map(({ kind, count, detail }) => {
+                  const { icon: Icon, href, one, many } = QUEUE[kind];
+                  return (
+                    <li key={kind}>
+                      <Link href={href} className={s.queueItem}>
+                        <span className={s.queueIcon}>
+                          <Icon size={20} />
+                        </span>
+                        <span className={s.queueText}>
+                          <strong>
+                            {count.toLocaleString("en-IN")} {count === 1 ? one : many}
+                          </strong>
+                          <span>
+                            {detail.join("; ")}
+                            {count > detail.length && detail.length > 0 ? ` and ${count - detail.length} more` : ""}
+                          </span>
+                        </span>
                       </Link>
                     </li>
-                  )}
-                  <li>
-                    <Link href="/officer/market">
-                      <span>Workshops planned</span>
-                      <strong>{workshops.data ? workshops.data.length : "…"}</strong>
-                    </Link>
-                  </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            <section aria-labelledby="drives-title">
+              <div className={s.sectionHead}>
+                <h2 id="drives-title" className={s.h2}>
+                  Next drives
+                </h2>
+                <Link href="/officer/drives" className={ui.textLink}>
+                  All drives
+                </Link>
+              </div>
+              {nextDrives.length === 0 ? (
+                <div className={ui.empty}>
+                  <strong>No drives scheduled</strong>
+                  Drives with a date show up here.
+                </div>
+              ) : (
+                <ul className={s.queueList}>
+                  {nextDrives.map((d) => (
+                    <li key={d.id}>
+                      <Link href={`/officer/drives/${d.id}`} className={s.driveItem}>
+                        <span className={s.driveDate}>{fmtWeekday(d.drive_date)}</span>
+                        <span className={s.queueText}>
+                          <strong>{d.role ?? d.title}</strong>
+                          <span>{[d.company, d.ctc_lpa ? lpa(d.ctc_lpa) : null].filter(Boolean).join(", ")}</span>
+                        </span>
+                        {d.eligible > 0 && (
+                          <span className={s.driveCount}>
+                            {d.applied} of {d.eligible} eligible applied
+                          </span>
+                        )}
+                        <span className={`${kit.status} ${kit[`status_${d.status}`] ?? ""}`}>{DRIVE_STATUS[d.status ?? ""] ?? d.status}</span>
+                      </Link>
+                    </li>
+                  ))}
                 </ul>
-              </aside>
-            </div>
-          );
-        }}
+              )}
+            </section>
+          </div>
+        )}
       </Loader>
     </>
   );
 }
 
-function QueueRow({ icon, count, what, detail, href, none }: {
-  icon: React.ReactNode; count: number; what: (n: number) => string; detail?: string; href: string; none: string;
-}) {
-  if (!count)
-    return (
-      <li className={s.queueDone}>
-        <span className={s.queueIcon}>
-          <Check size={16} />
-        </span>
-        <p>{none}</p>
-      </li>
-    );
+function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <li>
-      <Link href={href} className={s.queueItem}>
-        <span className={s.queueIcon}>{icon}</span>
-        <span className={s.queueText}>
-          <strong>{what(count)}</strong>
-          {detail && <span>{detail}</span>}
-        </span>
-        <span className={`${ui.btn} ${ui.primary} ${ui.small}`}>Review</span>
-      </Link>
-    </li>
+    <div className={x.kpi}>
+      <p className={x.kpiLabel}>{label}</p>
+      <p className={x.kpiValue}>{value}</p>
+      <p className={x.kpiSub}>{sub}</p>
+    </div>
   );
 }
